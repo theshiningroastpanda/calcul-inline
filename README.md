@@ -20,9 +20,30 @@ The interface is in English, and in French when Obsidian is set to French.
 - **Custom functions**: `P(U, R) = U^2 / R`, then `P(5 V, 1 kohm) =` → `25 mW`.
 - **LaTeX**: `$…=$` with `\frac`, `\sqrt`, `\cdot`, `\times`, `\pi`, `\sin`…
 - **Reading view and PDF export**: results are shown there too (except for LaTeX calculations).
-- Code blocks, `inline code`, frontmatter, `==highlights==`, `<=` and `>=` are ignored.
+- Other code blocks, `inline code`, frontmatter, `==highlights==`, `<=` and `>=` are ignored.
 
 A calculation must start with a digit, a parenthesis, a function, a constant or a variable you defined. This keeps ordinary words from being read as units.
+
+## Calculation blocks
+
+For a formula you keep tweaking, use a `calcul` code block (the `calc` alias works too). End a line with `=` and the result is written right after it, then kept up to date as you edit the block:
+
+````
+```calcul
+R = 220 ohm
+I = 15 mA
+U = R * I = 3.3 V
+P = U * I = 49.5 mW
+```
+````
+
+Change `I` to `20 mA` and the note becomes `U = R * I = 4.4 V` and `P = U * I = 88 mW`. The block is displayed with LaTeX formatting, in reading view and PDF exports too.
+
+- A line `name = expression` defines a variable, `f(x) = …` a function. Variables only exist inside their block.
+- In a calculation, **the text after the last `=` belongs to the plugin** and is replaced when the block changes.
+- Results are only rewritten when you edit the block in Obsidian. If the note is changed elsewhere (another editor, sync), the written results update at your next edit in the block; the displayed block is always recalculated.
+- Ctrl+Z undoes an edit and its results in one step.
+- Turn off **Write results in calculation blocks** to only display the results.
 
 ## Graphs
 
@@ -44,7 +65,7 @@ x: 0..40 ms
 
 ## Settings
 
-Significant digits · results in reading view · graph under functions · decimal comma (`2,5`).
+Significant digits · results in reading view · graph under functions · decimal comma (`2,5`) · write results in calculation blocks.
 
 ## Installation
 

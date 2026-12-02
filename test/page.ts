@@ -2,23 +2,28 @@
 import "./dom-shim";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { defaultKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { buildExtension, refreshEffect } from "../src/editor";
 import { DEFAULT_SETTINGS, Scope, walkDocument } from "../src/core";
 import { parseGraphBlock, renderGraph } from "../src/graph";
 import { makePostProcessor } from "../src/reading";
 import { setLocale } from "../src/i18n";
+import { renderCalcBlock } from "../src/blockview";
 
 const settings = { ...DEFAULT_SETTINGS };
 const api = {
 	editor(doc: string) {
 		const view = new EditorView({
-			state: EditorState.create({ doc, extensions: [buildExtension(() => settings), keymap.of([...defaultKeymap, indentWithTab])] }),
+			state: EditorState.create({ doc, extensions: [buildExtension(() => settings), history(), keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab])] }),
 			parent: document.body,
 		});
 		return {
 			doc: () => view.state.doc.toString(),
 			insertTop: (text: string) => view.dispatch({ changes: { from: 0, insert: text } }),
+			// Modification « externe » (synchronisation, fichier changé sur disque) : sans userEvent
+			replaceAll: (text: string) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }),
+			cursor: () => view.state.selection.main.head,
+			setWriteBlockResults: (v: boolean) => { settings.writeBlockResults = v; },
 			toggleGraphs: () => { settings.graphsUnderFunctions = !settings.graphsUnderFunctions; view.dispatch({ effects: refreshEffect.of(null) }); },
 		};
 	},
@@ -38,6 +43,17 @@ const api = {
 		col.className = theme + " col";
 		renderGraph(col, parseGraphBlock(block, scope, settings), settings);
 		return col;
+	},
+	// Bloc ```calcul : le LaTeX est remplacé par son texte entre crochets.
+	block(source: string) {
+		const el = document.body.appendChild(document.createElement("div"));
+		renderCalcBlock(el, source, settings, (tex) => {
+			const s = document.createElement("span");
+			s.className = "tex";
+			s.textContent = `[${tex}]`;
+			return s;
+		});
+		return [...el.querySelectorAll(".calcul-block > div")].map((d) => d.textContent);
 	},
 	setLocale,
 };

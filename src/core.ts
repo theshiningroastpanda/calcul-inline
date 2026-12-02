@@ -6,6 +6,7 @@ export interface CalcSettings {
 	decimalComma: boolean;    // accepte/affiche 2,5 au lieu de 2.5
 	showInReading: boolean;   // affiche les résultats en mode lecture / export
 	graphsUnderFunctions: boolean; // graphe automatique sous « f(x) = … »
+	writeBlockResults: boolean; // blocs ```calcul : résultats écrits et tenus à jour dans la note
 }
 
 export const DEFAULT_SETTINGS: CalcSettings = {
@@ -13,14 +14,17 @@ export const DEFAULT_SETTINGS: CalcSettings = {
 	decimalComma: false,
 	showInReading: true,
 	graphsUnderFunctions: true,
+	writeBlockResults: true,
 };
 
 export interface CalcMatch {
 	eq: number;         // index du "=" déclencheur dans la ligne
+	start: number;      // début de l'expression évaluée dans la ligne
 	from: number;       // début de la zone remplacée à l'insertion (juste après "=")
 	to: number;         // fin de la zone (après les espaces qui suivent "=")
 	expr: string;       // expression évaluée (après conversion)
 	result: string;     // résultat formaté
+	value: unknown;     // valeur brute (pour l'affichage LaTeX)
 }
 
 export type Scope = Map<string, unknown>;
@@ -37,6 +41,14 @@ const FUNCS = new Set([
 ]);
 const CONSTS = new Set(["pi", "e", "tau", "phi", "i"]);
 
+/** Nom réservé (fonction ou constante) : pas utilisable comme variable. */
+export function isReservedName(name: string): boolean { return FUNCS.has(name) || CONSTS.has(name); }
+export function isConstName(name: string): boolean { return CONSTS.has(name); }
+/** Nom d'unité connu de mathjs (« V », « kohm », « ms »…). */
+export function isUnitName(name: string): boolean {
+	try { return math.Unit.isValuelessUnit(name); } catch { return false; }
+}
+
 // mathjs n'a pas ln : on l'ajoute, et deg()/rad() pratiques en signal.
 math.import(
 	{
@@ -46,6 +58,10 @@ math.import(
 	},
 	{ override: true },
 );
+
+// Référence gardée pour l'affichage LaTeX (toTex) seulement : elle n'est jamais
+// exposée aux expressions des notes, qui n'évaluent rien avec.
+export const parseForTex = math.parse.bind(math) as (expr: string) => { toTex(options?: object): string };
 
 // Verrouillage APRÈS nos ajouts.
 const blocked = () => { throw new Error("function disabled"); };
@@ -155,10 +171,21 @@ export function tryEvaluate(expr: string, scope: Scope): unknown {
 	}
 }
 
+/** Comme tryEvaluate, mais donne la raison de l'échec (message de mathjs). */
+export function evaluateExpr(expr: string, scope: Scope): { value: unknown } | { error: string } {
+	if (!expr) return { error: "" };
+	try {
+		const v = evaluate(expr, new Map(scope));
+		return isUsefulValue(v) ? { value: v } : { error: "" };
+	} catch (e) {
+		return { error: e instanceof Error ? e.message : "" };
+	}
+}
+
 // Un début d'expression plausible : chiffre, parenthèse, signe, fonction(…),
 // constante ou variable connue. Évite qu'un mot français (« a », « m »…) soit
 // pris pour une unité.
-function plausibleStart(sub: string, scope: Scope): boolean {
+export function plausibleStart(sub: string, scope: Scope): boolean {
 	if (/^[0-9.(\-+]/.test(sub) || sub.startsWith("sqrt(")) return true;
 	const m = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(sub);
 	if (!m) return false;
@@ -224,7 +251,7 @@ export function findCalc(line: string, scope: Scope, settings: CalcSettings): Ca
 		const v = tryEvaluate(expr, scope);
 		if (v === undefined) continue;
 		const spaces = m[1].length;
-		return { eq, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings) };
+		return { eq, start: start + p, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings), value: v };
 	}
 	return null;
 }

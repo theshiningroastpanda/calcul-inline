@@ -1,6 +1,7 @@
 // Intégration CodeMirror 6 : résultat « fantôme » + Tab pour l'insérer.
-import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, Extension } from "@codemirror/state";
+import { ChangeSet, EditorState, Extension, Prec, RangeSetBuilder, StateEffect, StateField, Transaction, TransactionSpec } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType, keymap } from "@codemirror/view";
+import { blockEdits, findCalcBlocks } from "./block";
 import { CalcMatch, CalcSettings, findCalc, walkDocument } from "./core";
 import { GraphSpec, renderGraph, specForDefinition } from "./graph";
 import { t } from "./i18n";
@@ -128,7 +129,50 @@ export function buildExtension(getSettings: () => CalcSettings): Extension {
 		provide: (f) => EditorView.decorations.from(f),
 	});
 
-	return [plugin, keys, graphs];
+	return [plugin, keys, graphs, blockResultsFilter(getSettings)];
+}
+
+/**
+ * Blocs ```calcul : quand l'utilisateur modifie un bloc, les résultats écrits
+ * après les « = » sont mis à jour dans la MÊME transaction. Un Ctrl+Z annule donc
+ * la frappe et ses résultats d'un coup, et rien ne boucle.
+ *
+ * Seules les modifications faites au clavier ou à la souris comptent : rien
+ * n'est réécrit à l'ouverture, ni quand le fichier change sur disque ou par
+ * synchronisation.
+ */
+export function blockResultsFilter(getSettings: () => CalcSettings): Extension {
+	return EditorState.transactionFilter.of((tr): Transaction | readonly (Transaction | TransactionSpec)[] => {
+		if (!tr.docChanged) return tr;
+		if (!(tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("move"))) return tr;
+		const settings = getSettings();
+		if (!settings.writeBlockResults) return tr;
+
+		const doc = tr.newDoc;
+		const touched: [number, number][] = [];
+		tr.changes.iterChangedRanges((_fa, _ta, fromB, toB) => {
+			touched.push([doc.lineAt(fromB).number - 1, doc.lineAt(toB).number - 1]);
+		});
+
+		const changes: { from: number; to: number; insert: string }[] = [];
+		for (const b of findCalcBlocks(doc.iterLines())) {
+			if (!touched.some(([a, z]) => z >= b.start && a <= b.end)) continue;
+			const first = b.start + 1; // première ligne de contenu (index 0)
+			const last = Math.min(b.end, doc.lines) - 1;
+			if (last < first) continue;
+			const lines: string[] = [];
+			for (let i = first; i <= last; i++) lines.push(doc.line(i + 1).text);
+			for (const e of blockEdits(lines, settings)) {
+				const line = doc.line(first + e.line + 1);
+				changes.push({ from: line.from + e.from, to: line.from + e.to, insert: e.insert });
+			}
+		}
+		if (!changes.length) return tr;
+
+		// Le curseur placé juste avant un résultat inséré passe après lui.
+		const ours = ChangeSet.of(changes, doc.length);
+		return [tr, { changes: ours, sequential: true, selection: tr.newSelection.map(ours, 1) }];
+	});
 }
 
 function scopeKey(scope: Map<string, unknown>): string {

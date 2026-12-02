@@ -1,3 +1,4 @@
+import { runBlockTests } from "./block.test";
 import { findCalc, walkDocument, DEFAULT_SETTINGS as S, Scope } from "../src/core";
 const empty: Scope = new Map();
 const cases: [string, string | null][] = [
@@ -68,4 +69,5 @@ const lexp = [null, null, null, null, null, "360", "20"];
 walkDocument(ldoc, S, (n, t, sc) => { const r = findCalc(t, sc, S); const got = r ? r.result : null; const ok = got === lexp[n-1]; if (!ok) fail++; console.log(ok ? "ok  " : "FAIL", "liste L"+n, JSON.stringify(t), "->", got); });
 walkDocument(fdoc, S, (n, t, sc) => { const r = findCalc(t, sc, S); console.log("fn L"+n, JSON.stringify(t), "->", r ? r.result : null); });
 
+fail += runBlockTests();
 process.exit(fail ? 1 : 0);
