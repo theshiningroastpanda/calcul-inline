@@ -1,6 +1,6 @@
 // Rendu d'un bloc ```calcul : chaque ligne en LaTeX, résultats recalculés à
 // chaque affichage (mode lecture, Live Preview, export PDF).
-import { BlockLine, evaluateBlock } from "./block";
+import { BlockLine, evaluateBlock, isProse, keptText } from "./block";
 import { CalcSettings } from "./core";
 import { t } from "./i18n";
 import { exprToTex, valueToTex, varTex } from "./tex";
@@ -52,6 +52,9 @@ function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, rend
 	}
 	row.appendText(" ");
 	if (l.result === undefined) {
+		// Ancien résultat gardé dans la note : affiché barré, il n'est plus valable.
+		const kept = keptText(l);
+		if (kept) row.createSpan({ cls: "calcul-block-stale", text: `${kept} ` });
 		const reason = errorReason(l.error);
 		row.createSpan({ cls: "calcul-block-error", text: "?", attr: { "aria-label": reason || t("block.error") } });
 		if (reason) row.createSpan({ cls: "calcul-block-reason", text: ` (${reason})` });
@@ -67,8 +70,9 @@ export function renderCalcBlock(el: HTMLElement, source: string, settings: CalcS
 	evaluateBlock(source.split("\n"), settings).forEach((l, i) => {
 		const attr = { "data-line": i };
 		if (l.kind === "blank") { box.createDiv({ cls: "calcul-block-blank", attr }); return; }
-		const row = box.createDiv({ cls: `calcul-block-line calcul-block-${l.kind}`, attr });
-		if (l.kind === "text") row.setText(l.text);
+		const kind = isProse(l, settings) ? "text" : l.kind;
+		const row = box.createDiv({ cls: `calcul-block-line calcul-block-${kind}`, attr });
+		if (kind === "text") row.setText(l.text);
 		else if (l.kind === "calc") renderCalc(row, l, settings, renderTex);
 		else renderDefinition(row, l, settings, renderTex);
 	});

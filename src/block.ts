@@ -113,7 +113,22 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 	return out;
 }
 
-/** Texte attendu après le dernier « = » d'un calcul (vide si erreur). */
+/** Ce qui est écrit après le dernier « = » d'un calcul. */
+export function keptText(l: BlockLine): string {
+	return l.slot ? l.text.slice(l.slot.from, l.slot.to).trim() : "";
+}
+
+/**
+ * Calcul en erreur suivi d'autre chose qu'un ancien résultat (« prix = cher ») :
+ * c'est du texte, affiché tel quel.
+ */
+export function isProse(l: BlockLine, settings: CalcSettings): boolean {
+	if (l.kind !== "calc" || l.result !== undefined) return false;
+	const kept = keptText(l);
+	return kept !== "" && !("value" in evaluateExpr(normalize(kept, settings), new Map()));
+}
+
+/** Texte attendu après le dernier « = » d'un calcul (vide si erreur, mais jamais écrit). */
 export function slotText(l: BlockLine): string {
 	return l.result === undefined ? "" : " " + l.result;
 }
@@ -135,6 +150,9 @@ export function blockEdits(lines: string[], settings: CalcSettings): BlockEdit[]
 	const edits: BlockEdit[] = [];
 	evaluateBlock(lines, settings).forEach((l, i) => {
 		if (!l.slot) return;
+		// Calcul en erreur : on ne touche à rien. Ce qui suit le « = » peut être du
+		// texte (« prix = cher », une URL…) ; seul un résultat calculé le remplace.
+		if (l.result === undefined) return;
 		const want = slotText(l);
 		const have = l.text.slice(l.slot.from, l.slot.to);
 		// Espaces seuls ou en trop : on ne touche à rien (sinon l'espace tapé après

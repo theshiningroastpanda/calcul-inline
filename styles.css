@@ -20,6 +20,7 @@
 .calcul-block-source { font-family: var(--font-monospace); }
 .calcul-block-result { color: var(--text-accent); font-weight: var(--font-semibold, 600); }
 .calcul-block-error { color: var(--text-error); cursor: help; }
+.calcul-block-stale { color: var(--text-muted); text-decoration: line-through; }
 .calcul-block-reason { color: var(--text-error); font-size: var(--font-ui-smaller); }
 
 /* ---- Graphes ---- */

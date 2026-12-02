@@ -5,6 +5,7 @@
 - New `calcul` code block (alias `calc`): end a line with `=` and the result is written after it, then kept up to date when you change a variable in the block. Ctrl+Z undoes an edit and its results together.
 - Calculation blocks are displayed with LaTeX formatting (units, powers of ten), in reading view and PDF exports too.
 - New setting to only display results in calculation blocks instead of writing them.
+- In a calculation block, a line whose calculation fails is never rewritten: text after `=` (`price = high`, a URL…) is kept. An outdated result is shown struck through next to the error.
 
 ## 0.3.3
 

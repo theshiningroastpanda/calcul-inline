@@ -48,7 +48,15 @@ export function runBlockTests(): number {
 		{ line: 2, from: 11, to: 17, insert: " 4.4 V" },
 		{ line: 3, from: 11, to: 11, insert: " 88 mW" },
 	]);
-	check("erreur : l'ancien résultat est effacé", blockEdits(["a = 1", "a * zz = 3"], S), [{ line: 1, from: 8, to: 10, insert: "" }]);
+	check("erreur : ce qui suit « = » est gardé", blockEdits(["a = 1", "a * zz = 3"], S), []);
+	check("texte avec « = » jamais effacé", blockEdits([
+		"Note : prix = cher",
+		"Loi d'Ohm : U = R · I",
+		"si a = b alors c",
+		"voir https://a.b/?q=1",
+		"TODO: vérifier U = 3 V",
+		"x = 27", "z = 46 mA", "x² * 3x + z = 46 mA",
+	], S), []);
 	check("rien à faire si tout est à jour", blockEdits(["a = 1", "a + 1 = 2"], S), []);
 	check("espaces seuls ou en trop : rien à faire", blockEdits(["1 + 1 = 2   ", "U = ", "a = 1", "a * 2 =2"], S), []);
 	check("résultat collé à « = » corrigé", blockEdits(["a = 1", "a * 2 =3"], S), [{ line: 1, from: 7, to: 8, insert: " 2" }]);

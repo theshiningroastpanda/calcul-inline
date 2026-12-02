@@ -118,7 +118,7 @@ const open = async () => {
 // --- Bloc ```calcul : rendu --------------------------------------------------
 {
 	const p = await open();
-	check("bloc : rendu", await p.evaluate(() => api.block("Circuit\nR = 220 ohm\nI = 15 mA\nU = R * I = 1 V\n\nf(x) = x^2\nf(3) =\nU / zz =\nTension : 2 * U =\nx = 27\nz = 46 mA\nx² * 3x + z =")), [
+	check("bloc : rendu", await p.evaluate(() => api.block("Circuit\nR = 220 ohm\nI = 15 mA\nU = R * I = 1 V\n\nf(x) = x^2\nf(3) =\nU / zz =\nTension : 2 * U =\nx = 27\nz = 46 mA\nx² * 3x + z =\nx² * 3x + z = 46 mA\nNote : prix = cher")), [
 		"Circuit",
 		"[R = 220~\\Omega]",
 		"[I = 15~\\mathrm{mA}]",
@@ -131,6 +131,8 @@ const open = async () => {
 		"[x = 27]",
 		"[z = 46~\\mathrm{mA}]",
 		"[{x}^{2}\\cdot3~ x+ z =] ? (incompatible units)",
+		"[{x}^{2}\\cdot3~ x+ z =] 46 mA ? (incompatible units)",
+		"Note : prix = cher",
 	]);
 	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
 		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");
