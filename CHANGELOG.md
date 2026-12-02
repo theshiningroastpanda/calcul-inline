@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- New `calcul` code block (alias `calc`): end a line with `=` and the result is written after it, then kept up to date when you change a variable in the block. Ctrl+Z undoes an edit and its results together.
+- Calculation blocks are displayed with LaTeX formatting (units, powers of ten), in reading view and PDF exports too.
+- New setting to only display results in calculation blocks instead of writing them.
+
 ## 0.3.3
 
 - Calculations in lists now work: a leading bullet is no longer read as a minus sign (`- 48000 * 2 =` gives `96000`, not `-96000`). Numbered lists, task checkboxes, blockquotes and headings are handled the same way.

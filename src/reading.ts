@@ -29,7 +29,7 @@ function scopeIfNormal(text: string, line: number, settings: CalcSettings): Scop
 	return cache?.scopes[line] ?? null;
 }
 
-const SKIP = "code, pre, .math, mjx-container, .calcul-inline-result, .frontmatter";
+const SKIP = "code, pre, .math, mjx-container, .calcul-inline-result, .calcul-block, .frontmatter";
 
 function isEndOfLine(node: Node): boolean {
 	let n: Node | null = node.nextSibling;

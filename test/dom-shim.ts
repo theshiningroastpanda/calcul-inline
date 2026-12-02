@@ -26,6 +26,8 @@ N.createSvg = function (this: Node, tag: string, o: Info) {
 	return el;
 };
 const E = Element.prototype as unknown as Record<string, unknown>;
+N.setText = function (this: Node, text: string) { this.textContent = text; };
+N.appendText = function (this: Node, text: string) { this.appendChild(document.createTextNode(text)); };
 E.toggleClass = function (this: Element, c: string, v: boolean) { this.classList.toggle(c, v); };
 E.empty = function (this: Element) { this.replaceChildren(); };
 E.setCssProps = function (this: HTMLElement, p: Record<string, string>) {

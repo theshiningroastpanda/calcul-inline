@@ -12,6 +12,15 @@
   white-space: pre;
 }
 
+/* ---- Bloc calcul ---- */
+.calcul-block { padding: 4px 0; line-height: 1.8; }
+.calcul-block-text { color: var(--text-muted); }
+.calcul-block-blank { height: 0.6em; }
+.calcul-block-label { color: var(--text-muted); }
+.calcul-block-source { font-family: var(--font-monospace); }
+.calcul-block-result { color: var(--text-accent); font-weight: var(--font-semibold, 600); }
+.calcul-block-error { color: var(--text-error); cursor: help; }
+
 /* ---- Graphes ---- */
 .calcul-graph {
   --cg-s1: #2a78d6; --cg-s2: #eb6834; --cg-s3: #1baf7a; --cg-s4: #eda100;

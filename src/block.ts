@@ -1,0 +1,147 @@
+// Bloc ```calcul (alias ```calc) : pur, sans Obsidian, testable en Node.
+//
+// Chaque ligne est une définition (« R = 220 ohm », « f(x) = x^2 »), un calcul
+// (ligne qui contient un « = » de résultat : « U = R * I = », « 2 * U = 6.6 V »),
+// du texte ou une ligne vide. Les variables sont propres au bloc.
+//
+// Pour un calcul, tout ce qui suit le dernier « = » est le « résultat » : il
+// appartient au plugin, qui le réécrit quand le bloc change.
+import { CalcSettings, Scope, findCalc, isReservedName, readAssignment, splitOnEquals } from "./core";
+
+export const BLOCK_LANGUAGES = ["calcul", "calc"];
+
+export interface BlockLine {
+	kind: "blank" | "text" | "assign" | "function" | "calc";
+	text: string;
+	/** Calcul : zone du résultat dans la ligne (après le dernier « = »). */
+	slot?: { from: number; to: number };
+	/** Calcul : début de l'expression évaluée. */
+	start?: number;
+	/** Expression évaluée (syntaxe mathjs). */
+	expr?: string;
+	/** Définition : nom de la variable ou de la fonction, et ses paramètres. */
+	name?: string;
+	params?: string[];
+	/** Calcul réussi : résultat texte (écrit dans la note) et valeur brute. */
+	result?: string;
+	value?: unknown;
+	/** Noms des variables et fonctions connues à cette ligne. */
+	names: Set<string>;
+}
+
+const IDENT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/;
+const FN_HEAD = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*\)\s*$/;
+
+/** Index des « = » isolés (pas ==, <=, >=, !=), même règle que splitOnEquals. */
+function equalsPositions(s: string): number[] {
+	const out: number[] = [];
+	let pos = -1;
+	for (const part of splitOnEquals(s).slice(0, -1)) {
+		pos += part.length + 1;
+		out.push(pos);
+	}
+	return out;
+}
+
+/** Définition sans résultat : « nom = expr » ou « f(x) = expr ». */
+function isDefinition(parts: string[]): boolean {
+	if (parts.length !== 2 || !parts[1].trim()) return false;
+	const id = IDENT.exec(parts[0]);
+	if (id) return !isReservedName(id[1]);
+	return FN_HEAD.test(parts[0]);
+}
+
+export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLine[] {
+	const scope: Scope = new Map();
+	const out: BlockLine[] = [];
+	for (const text of lines) {
+		const names = new Set(scope.keys());
+		if (!text.trim()) { out.push({ kind: "blank", text, names }); continue; }
+		const eqs = equalsPositions(text);
+		const parts = splitOnEquals(text);
+		if (!eqs.length) { out.push({ kind: "text", text, names }); continue; }
+
+		if (isDefinition(parts)) {
+			const fn = FN_HEAD.exec(parts[0]);
+			const a = readAssignment(text, scope, settings);
+			if (a) scope.set(a[0], a[1]);
+			out.push({
+				kind: fn ? "function" : "assign", text, names,
+				name: fn ? fn[1] : IDENT.exec(parts[0])?.[1],
+				params: fn ? fn[2].split(",").map((p) => p.trim()) : undefined,
+				expr: parts[1].trim(),
+			});
+			continue;
+		}
+
+		// Calcul : le résultat suit le dernier « = »
+		const last = eqs[eqs.length - 1];
+		// Un « $ » final (calcul LaTeX) reste en place : le résultat va avant.
+		const tail = /\$+\s*$/.exec(text.slice(last + 1));
+		const to = tail ? last + 1 + tail.index : text.length;
+		const line: BlockLine = { kind: "calc", text, names, slot: { from: last + 1, to } };
+		const m = findCalc(text.slice(0, last + 1), scope, settings);
+		if (m) {
+			line.start = m.start;
+			line.expr = m.expr;
+			line.result = m.result;
+			line.value = m.value;
+		}
+		// « U = R * I = … » définit aussi U (avec la valeur calculée, pas l'ancien résultat)
+		const def = text.slice(0, last);
+		if (equalsPositions(def).length) {
+			const a = readAssignment(def, scope, settings);
+			if (a) scope.set(a[0], a[1]);
+		}
+		out.push(line);
+	}
+	return out;
+}
+
+/** Texte attendu après le dernier « = » d'un calcul (vide si erreur). */
+export function slotText(l: BlockLine): string {
+	return l.result === undefined ? "" : " " + l.result;
+}
+
+export interface BlockEdit { line: number; from: number; to: number; insert: string }
+
+/** Modifications à faire pour que les résultats écrits soient à jour. */
+export function blockEdits(lines: string[], settings: CalcSettings): BlockEdit[] {
+	const edits: BlockEdit[] = [];
+	evaluateBlock(lines, settings).forEach((l, i) => {
+		if (!l.slot) return;
+		const want = slotText(l);
+		const have = l.text.slice(l.slot.from, l.slot.to);
+		// Espaces seuls ou en trop : on ne touche à rien (sinon l'espace tapé après
+		// « = » disparaîtrait pendant la frappe).
+		if (have.trim() !== want.trim()) edits.push({ line: i, from: l.slot.from, to: l.slot.to, insert: want });
+	});
+	return edits;
+}
+
+export interface BlockRange { start: number; end: number }
+
+/**
+ * Blocs ```calcul / ```calc d'un document (indices de lignes, 0 = première).
+ * `start` est la ligne d'ouverture, `end` celle de fermeture (ou la fin du
+ * document si le bloc n'est pas fermé). Le contenu est entre les deux.
+ */
+export function findCalcBlocks(lines: Iterable<string>): BlockRange[] {
+	const out: BlockRange[] = [];
+	let open: { fence: string; calc: boolean; start: number } | null = null;
+	let i = 0;
+	for (const text of lines) {
+		const f = /^\s*(`{3,}|~{3,})\s*([^\s`]*)/.exec(text);
+		if (f) {
+			if (!open) {
+				open = { fence: f[1], calc: BLOCK_LANGUAGES.includes(f[2].toLowerCase()), start: i };
+			} else if (f[1][0] === open.fence[0] && f[1].length >= open.fence.length && !f[2]) {
+				if (open.calc) out.push({ start: open.start, end: i });
+				open = null;
+			}
+		}
+		i++;
+	}
+	if (open?.calc) out.push({ start: open.start, end: i });
+	return out;
+}

@@ -1,6 +1,8 @@
-import { App, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, getLanguage } from "obsidian";
+import { App, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, finishRenderMath, getLanguage, loadMathJax, renderMath } from "obsidian";
 import { Extension } from "@codemirror/state";
 import { CalcMatch, CalcSettings, DEFAULT_SETTINGS, findCalc, walkDocument } from "./core";
+import { BLOCK_LANGUAGES } from "./block";
+import { renderCalcBlock } from "./blockview";
 import { buildExtension } from "./editor";
 import { setLocale, t } from "./i18n";
 import { makeGraphBlockProcessor, makePostProcessor } from "./reading";
@@ -26,6 +28,13 @@ export default class CalculInlinePlugin extends Plugin {
 		const graphBlock = makeGraphBlockProcessor(() => this.settings);
 		this.registerMarkdownCodeBlockProcessor("graph", graphBlock);
 		this.registerMarkdownCodeBlockProcessor("graphe", graphBlock);
+		for (const lang of BLOCK_LANGUAGES) {
+			this.registerMarkdownCodeBlockProcessor(lang, async (source, el) => {
+				await loadMathJax();
+				renderCalcBlock(el, source, this.settings, (tex) => renderMath(tex, false));
+				await finishRenderMath();
+			});
+		}
 
 		this.addCommand({
 			id: "toggle-graphs",
@@ -126,5 +135,11 @@ class CalculInlineSettingTab extends PluginSettingTab {
 			.setDesc(t("set.comma.desc"))
 			.addToggle((c) => c.setValue(s.decimalComma)
 				.onChange(async (v) => { s.decimalComma = v; await save(); }));
+
+		new Setting(containerEl)
+			.setName(t("set.blockResults.name"))
+			.setDesc(t("set.blockResults.desc"))
+			.addToggle((c) => c.setValue(s.writeBlockResults)
+				.onChange(async (v) => { s.writeBlockResults = v; await save(); }));
 	}
 }

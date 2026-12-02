@@ -70,6 +70,68 @@ const open = async () => {
 	await p.close();
 }
 
+// --- Bloc ```calcul : résultats écrits et tenus à jour --------------------------
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("Avant\n```calcul\nR = 220 ohm\nI = 15 mA\n```\nx = 1 =\n"); });
+	const lines = async () => (await p.evaluate(() => ed.doc())).split("\n");
+	await p.click(".cm-content");
+	await p.keyboard.press("Control+Home");
+	for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowDown");
+	await p.keyboard.press("End");
+	await p.keyboard.press("Enter");
+	await p.keyboard.type("U = R * I =");
+	check("bloc : résultat écrit en tapant « = »", (await lines())[4], "U = R * I = 3.3 V");
+	check("bloc : curseur après le résultat", await p.evaluate(() => ed.cursor()), (await p.evaluate(() => ed.doc())).indexOf("3.3 V") + 5);
+	await p.keyboard.press("Enter");
+	await p.keyboard.type("P = U * I =");
+	await p.keyboard.press("Enter");
+	await p.keyboard.type("U / zz =");
+	check("bloc : calculs à la suite", (await lines()).slice(2, 7), ["R = 220 ohm", "I = 15 mA", "U = R * I = 3.3 V", "P = U * I = 49.5 mW", "U / zz ="]);
+	// Changer I met à jour U et P
+	await p.keyboard.press("ArrowUp");
+	await p.keyboard.press("ArrowUp");
+	await p.keyboard.press("ArrowUp");
+	await p.keyboard.press("End");
+	await p.keyboard.press("ArrowLeft");
+	await p.keyboard.press("ArrowLeft");
+	await p.keyboard.press("ArrowLeft");
+	await p.keyboard.press("Backspace");
+	await p.keyboard.press("Backspace");
+	await p.keyboard.type("20");
+	check("bloc : variable modifiée → résultats à jour", (await lines()).slice(3, 6), ["I = 20 mA", "U = R * I = 4.4 V", "P = U * I = 88 mW"]);
+	await p.keyboard.press("Control+z");
+	check("bloc : un Ctrl+Z annule la modification et ses résultats", (await lines()).slice(3, 6), ["I = 15 mA", "U = R * I = 3.3 V", "P = U * I = 49.5 mW"]);
+	check("bloc : hors bloc, rien n'est écrit", (await lines())[8], "x = 1 =");
+	// Modification externe : rien n'est réécrit
+	await p.evaluate(() => ed.replaceAll("```calcul\na = 2\na * 3 = 5\n```"));
+	check("bloc : modification externe non réécrite", (await lines())[2], "a * 3 = 5");
+	// Réglage désactivé
+	await p.evaluate(() => { ed.setWriteBlockResults(false); ed.replaceAll("```calc\na = 2\n\n```"); });
+	await p.click(".cm-line >> nth=2");
+	await p.keyboard.type("a * 4 =");
+	check("bloc : réglage désactivé", (await lines())[2], "a * 4 =");
+	await p.evaluate(() => ed.setWriteBlockResults(true));
+	await p.close();
+}
+
+// --- Bloc ```calcul : rendu --------------------------------------------------
+{
+	const p = await open();
+	check("bloc : rendu", await p.evaluate(() => api.block("Circuit\nR = 220 ohm\nI = 15 mA\nU = R * I = 1 V\n\nf(x) = x^2\nf(3) =\nU / zz =\nTension : 2 * U =")), [
+		"Circuit",
+		"[R = 220~\\Omega]",
+		"[I = 15~\\mathrm{mA}]",
+		"[U = R\\cdot I =] [3.3\\,\\mathrm{V}]",
+		"",
+		"[f\\left(x\\right) = {x}^{2}]",
+		"[f\\left(3\\right) =] [9]",
+		"U / zz = ?",
+		"Tension : [2\\cdot U =] [6.6\\,\\mathrm{V}]",
+	]);
+	await p.close();
+}
+
 // --- Mode lecture ------------------------------------------------------------
 {
 	const p = await open();
