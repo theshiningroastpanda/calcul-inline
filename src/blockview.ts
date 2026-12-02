@@ -51,11 +51,13 @@ function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, rend
 
 export function renderCalcBlock(el: HTMLElement, source: string, settings: CalcSettings, renderTex: TexRenderer): void {
 	const box = el.createDiv({ cls: "calcul-block" });
-	for (const l of evaluateBlock(source.split("\n"), settings)) {
-		if (l.kind === "blank") { box.createDiv({ cls: "calcul-block-blank" }); continue; }
-		const row = box.createDiv({ cls: `calcul-block-line calcul-block-${l.kind}` });
+	// data-line : index de la ligne dans le bloc, pour placer le curseur au clic.
+	evaluateBlock(source.split("\n"), settings).forEach((l, i) => {
+		const attr = { "data-line": i };
+		if (l.kind === "blank") { box.createDiv({ cls: "calcul-block-blank", attr }); return; }
+		const row = box.createDiv({ cls: `calcul-block-line calcul-block-${l.kind}`, attr });
 		if (l.kind === "text") row.setText(l.text);
 		else if (l.kind === "calc") renderCalc(row, l, settings, renderTex);
 		else renderDefinition(row, l, settings, renderTex);
-	}
+	});
 }

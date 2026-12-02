@@ -1,7 +1,7 @@
-import { App, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, finishRenderMath, getLanguage, loadMathJax, renderMath } from "obsidian";
+import { App, MarkdownPostProcessorContext, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, finishRenderMath, getLanguage, loadMathJax, renderMath } from "obsidian";
 import { Extension } from "@codemirror/state";
 import { CalcMatch, CalcSettings, DEFAULT_SETTINGS, findCalc, walkDocument } from "./core";
-import { BLOCK_LANGUAGES } from "./block";
+import { BLOCK_LANGUAGES, cursorColumn } from "./block";
 import { renderCalcBlock } from "./blockview";
 import { buildExtension } from "./editor";
 import { setLocale, t } from "./i18n";
@@ -29,7 +29,8 @@ export default class CalculInlinePlugin extends Plugin {
 		this.registerMarkdownCodeBlockProcessor("graph", graphBlock);
 		this.registerMarkdownCodeBlockProcessor("graphe", graphBlock);
 		for (const lang of BLOCK_LANGUAGES) {
-			this.registerMarkdownCodeBlockProcessor(lang, async (source, el) => {
+			this.registerMarkdownCodeBlockProcessor(lang, async (source, el, ctx) => {
+				el.addEventListener("click", (e) => this.editBlockAt(el, ctx, e));
 				await loadMathJax();
 				renderCalcBlock(el, source, this.settings, (tex) => renderMath(tex, false));
 				await finishRenderMath();
@@ -67,6 +68,26 @@ export default class CalculInlinePlugin extends Plugin {
 		});
 
 		this.addSettingTab(new CalculInlineSettingTab(this.app, this));
+	}
+
+	/**
+	 * Live Preview : un clic sur une ligne du bloc rendu place le curseur sur la
+	 * ligne correspondante, ce qui affiche le code du bloc (sans passer par le
+	 * bouton « </> »). En mode lecture, rien ne change.
+	 */
+	private editBlockAt(el: HTMLElement, ctx: MarkdownPostProcessorContext, e: MouseEvent): void {
+		const view = this.app.workspace.getLeavesOfType("markdown")
+			.map((leaf) => leaf.view)
+			.find((v): v is MarkdownView => v instanceof MarkdownView && v.containerEl.contains(el));
+		if (!view || view.getMode() !== "source") return;
+		const info = ctx.getSectionInfo(el);
+		if (!info) return;
+		const row = (e.target as HTMLElement | null)?.closest("[data-line]");
+		const index = row ? Number(row.getAttribute("data-line")) : 0;
+		const line = Math.min(info.lineStart + 1 + index, Math.max(info.lineEnd - 1, info.lineStart + 1));
+		e.preventDefault();
+		view.editor.setCursor({ line, ch: cursorColumn(view.editor.getLine(line), this.settings) });
+		view.editor.focus();
 	}
 
 	async saveSettings() {

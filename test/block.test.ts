@@ -1,6 +1,6 @@
 // Bloc ```calcul : analyse, résultats écrits dans la note, rendu LaTeX.
 import { DEFAULT_SETTINGS as S } from "../src/core";
-import { blockEdits, evaluateBlock, findCalcBlocks } from "../src/block";
+import { blockEdits, cursorColumn, evaluateBlock, findCalcBlocks } from "../src/block";
 import { exprToTex, valueToTex } from "../src/tex";
 import { rawEvaluate } from "../src/core";
 
@@ -48,6 +48,10 @@ export function runBlockTests(): number {
 	check("rien à faire si tout est à jour", blockEdits(["a = 1", "a + 1 = 2"], S), []);
 	check("espaces seuls ou en trop : rien à faire", blockEdits(["1 + 1 = 2   ", "U = ", "a = 1", "a * 2 =2"], S), []);
 	check("résultat collé à « = » corrigé", blockEdits(["a = 1", "a * 2 =3"], S), [{ line: 1, from: 7, to: 8, insert: " 2" }]);
+
+	// --- Curseur au clic ----------------------------------------------------------
+	check("curseur au clic", ["I = 15 mA", "U = R * I = 3.3 V", "2 * U =", "Texte", "", "$\\frac{1}{2} = 0.5$"].map((t) => cursorColumn(t, S)),
+		[9, 9, 5, 5, 0, 12]);
 
 	// --- Repérage des blocs dans un document ------------------------------------
 	check("blocs calcul / calc", findCalcBlocks([

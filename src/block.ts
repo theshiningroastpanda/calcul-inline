@@ -103,6 +103,16 @@ export function slotText(l: BlockLine): string {
 	return l.result === undefined ? "" : " " + l.result;
 }
 
+/**
+ * Colonne où placer le curseur quand on clique sur une ligne rendue : fin de
+ * ligne pour une définition, juste avant le « = » de résultat pour un calcul.
+ */
+export function cursorColumn(text: string, settings: CalcSettings): number {
+	const l = evaluateBlock([text], settings)[0];
+	if (!l.slot) return text.length;
+	return text.slice(0, l.slot.from - 1).trimEnd().length;
+}
+
 export interface BlockEdit { line: number; from: number; to: number; insert: string }
 
 /** Modifications à faire pour que les résultats écrits soient à jour. */

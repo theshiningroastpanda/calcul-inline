@@ -129,6 +129,8 @@ const open = async () => {
 		"U / zz = ?",
 		"Tension : [2\\cdot U =] [6.6\\,\\mathrm{V}]",
 	]);
+	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
+		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");
 	await p.close();
 }
 
