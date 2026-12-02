@@ -40,7 +40,8 @@ P = U * I = 49.5 mW
 Change `I` to `20 mA` and the note becomes `U = R * I = 4.4 V` and `P = U * I = 88 mW`. The block is displayed with LaTeX formatting, in reading view and PDF exports too.
 
 - A line `name = expression` defines a variable, `f(x) = …` a function. Variables only exist inside their block.
-- In a calculation, **the text after the last `=` belongs to the plugin** and is replaced when the block changes.
+- In a calculation, the text after the last `=` is replaced by the result whenever it changes.
+- A line that can't be computed shows `?` with the reason (incompatible units, unknown name…) and is never rewritten: text such as `price = high` stays as you wrote it. An outdated result is shown struck through until the line computes again.
 - Results are only rewritten when you edit the block in Obsidian. If the note is changed elsewhere (another editor, sync), the written results update at your next edit in the block; the displayed block is always recalculated.
 - Ctrl+Z undoes an edit and its results in one step.
 - Turn off **Write results in calculation blocks** to only display the results.
