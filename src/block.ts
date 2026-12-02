@@ -6,7 +6,7 @@
 //
 // Pour un calcul, tout ce qui suit le dernier « = » est le « résultat » : il
 // appartient au plugin, qui le réécrit quand le bloc change.
-import { CalcSettings, Scope, findCalc, isReservedName, readAssignment, splitOnEquals } from "./core";
+import { CalcSettings, Scope, evaluateExpr, formatValue, isReservedName, normalize, plausibleStart, readAssignment, splitOnEquals } from "./core";
 
 export const BLOCK_LANGUAGES = ["calcul", "calc"];
 
@@ -25,6 +25,8 @@ export interface BlockLine {
 	/** Calcul réussi : résultat texte (écrit dans la note) et valeur brute. */
 	result?: string;
 	value?: unknown;
+	/** Calcul en échec : raison (message de mathjs, peut être vide). */
+	error?: string;
 	/** Noms des variables et fonctions connues à cette ligne. */
 	names: Set<string>;
 }
@@ -80,12 +82,25 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 		const tail = /\$+\s*$/.exec(text.slice(last + 1));
 		const to = tail ? last + 1 + tail.index : text.length;
 		const line: BlockLine = { kind: "calc", text, names, slot: { from: last + 1, to } };
-		const m = findCalc(text.slice(0, last + 1), scope, settings);
-		if (m) {
-			line.start = m.start;
-			line.expr = m.expr;
-			line.result = m.result;
-			line.value = m.value;
+		// L'expression est tout ce qui précède ce « = » : depuis le « = » précédent
+		// (« U = R * I = ») ou le début de ligne, sans « $ » ni étiquette « Texte : ».
+		// Pas de recherche dans des morceaux de ligne comme pour une phrase : si
+		// l'expression entière échoue, le résultat est une erreur.
+		const prev = eqs.length > 1 ? eqs[eqs.length - 2] + 1 : 0;
+		const head = /^[\s$]*(?:[^=:$]*\p{L}[^=:$]*:\s+)?/u.exec(text.slice(prev, last))?.[0] ?? "";
+		line.start = prev + head.length;
+		line.expr = normalize(text.slice(line.start, last).replace(/\$/g, ""), settings);
+		// Comme en texte normal : un mot inconnu en tête n'est pas lu comme une unité
+		// (« b * 2 » ne donne pas « 2 b », le barn).
+		const word = /^[A-Za-z_]\w*/.exec(line.expr)?.[0];
+		const r = word && !plausibleStart(line.expr, scope)
+			? { error: `Undefined symbol ${word}` }
+			: evaluateExpr(line.expr, scope);
+		if ("value" in r) {
+			line.value = r.value;
+			line.result = formatValue(r.value, settings);
+		} else {
+			line.error = r.error;
 		}
 		// « U = R * I = … » définit aussi U (avec la valeur calculée, pas l'ancien résultat)
 		const def = text.slice(0, last);

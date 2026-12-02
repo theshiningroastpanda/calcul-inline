@@ -171,10 +171,21 @@ export function tryEvaluate(expr: string, scope: Scope): unknown {
 	}
 }
 
+/** Comme tryEvaluate, mais donne la raison de l'échec (message de mathjs). */
+export function evaluateExpr(expr: string, scope: Scope): { value: unknown } | { error: string } {
+	if (!expr) return { error: "" };
+	try {
+		const v = evaluate(expr, new Map(scope));
+		return isUsefulValue(v) ? { value: v } : { error: "" };
+	} catch (e) {
+		return { error: e instanceof Error ? e.message : "" };
+	}
+}
+
 // Un début d'expression plausible : chiffre, parenthèse, signe, fonction(…),
 // constante ou variable connue. Évite qu'un mot français (« a », « m »…) soit
 // pris pour une unité.
-function plausibleStart(sub: string, scope: Scope): boolean {
+export function plausibleStart(sub: string, scope: Scope): boolean {
 	if (/^[0-9.(\-+]/.test(sub) || sub.startsWith("sqrt(")) return true;
 	const m = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(sub);
 	if (!m) return false;

@@ -23,6 +23,9 @@ const en = {
 	"set.blockResults.name": "Write results in calculation blocks",
 	"set.blockResults.desc": "In calcul code blocks, write each result after its “=” and keep it up to date as you edit the block. Text after the last “=” of a calculation is replaced. When off, results are only displayed.",
 	"block.error": "Cannot calculate this line",
+	"block.err.units": "incompatible units",
+	"block.err.undefined": "unknown: {0}",
+	"block.err.syntax": "incomplete or invalid expression",
 };
 
 type Key = keyof typeof en;
@@ -49,6 +52,9 @@ const fr: Record<Key, string> = {
 	"set.blockResults.name": "Écrire les résultats dans les blocs de calcul",
 	"set.blockResults.desc": "Dans les blocs de code « calcul », écrit chaque résultat après son « = » et le tient à jour pendant que tu modifies le bloc. Le texte après le dernier « = » d'un calcul est remplacé. Désactivé : les résultats sont seulement affichés.",
 	"block.error": "Impossible de calculer cette ligne",
+	"block.err.units": "unités incompatibles",
+	"block.err.undefined": "inconnu : {0}",
+	"block.err.syntax": "expression incomplète ou invalide",
 };
 
 let current: Record<Key, string> = en;

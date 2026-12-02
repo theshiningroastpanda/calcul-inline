@@ -28,23 +28,35 @@ function renderDefinition(row: HTMLElement, l: BlockLine, settings: CalcSettings
 	addMath(row, `${lhs} = ${rhs}`, renderTex);
 }
 
+/** Raison lisible d'un échec, à partir du message de mathjs. */
+function errorReason(message: string | undefined): string {
+	const m = message ?? "";
+	if (/units? do(es)? not match|actual: Unit|expected: Unit/i.test(m)) return t("block.err.units");
+	const u = /Undefined (?:symbol|function) (\S+)/.exec(m);
+	if (u) return t("block.err.undefined", u[1]);
+	if (/Unexpected|Parenthesis|Value expected|end of expression/i.test(m)) return t("block.err.syntax");
+	return "";
+}
+
 function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, renderTex: TexRenderer): void {
 	const slotFrom = l.slot?.from ?? l.text.length;
-	if (l.result === undefined || l.start === undefined) {
-		row.createSpan({ cls: "calcul-block-source", text: l.text.slice(0, slotFrom).replace(/\$/g, "").trim() + " " });
-		row.createSpan({ cls: "calcul-block-error", text: "?", attr: { "aria-label": t("block.error") } });
-		return;
-	}
-	const label = l.text.slice(0, l.start).replace(/\$/g, "");
+	const start = l.start ?? 0;
+	const label = l.text.slice(0, start).replace(/\$/g, "");
 	const named = LABEL_VAR.exec(label);
 	if (!named && label.trim()) row.createSpan({ cls: "calcul-block-label", text: label.trim() + " " });
 	const expr = exprToTex(l.expr ?? "", lineVars(l), settings);
 	if (expr === null) {
-		row.createSpan({ cls: "calcul-block-source", text: l.text.slice(l.start, slotFrom).trim() + " " });
+		row.createSpan({ cls: "calcul-block-source", text: l.text.slice(start, slotFrom).replace(/\$/g, "").trim() + " " });
 	} else {
 		addMath(row, `${named ? varTex(named[1]) + " = " : ""}${expr} =`, renderTex);
 	}
 	row.appendText(" ");
+	if (l.result === undefined) {
+		const reason = errorReason(l.error);
+		row.createSpan({ cls: "calcul-block-error", text: "?", attr: { "aria-label": reason || t("block.error") } });
+		if (reason) row.createSpan({ cls: "calcul-block-reason", text: ` (${reason})` });
+		return;
+	}
 	const res = row.createSpan({ cls: "calcul-block-result" });
 	addMath(res, valueToTex(l.value, settings), renderTex);
 }

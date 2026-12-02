@@ -8,7 +8,7 @@ const out = "test/.tmp";
 mkdirSync(out, { recursive: true });
 await build({ entryPoints: ["test/page.ts"], bundle: true, outfile: `${out}/page.js`, logLevel: "error" });
 const css = readFileSync("styles.css", "utf8");
-writeFileSync(`${out}/index.html`, `<html><head><style>${css}
+writeFileSync(`${out}/index.html`, `<html><head><meta charset="utf-8"><style>${css}
 .col{width:700px;padding:16px;--font-ui-smaller:12px;--radius-s:4px;--shadow-s:0 2px 6px rgba(0,0,0,.15)}
 .theme-light{background:#fff;--background-primary:#fff;--background-modifier-border:#e3e3e3;--text-normal:#222;--text-muted:#5c5c5c;--text-faint:#999;--text-error:#e93147}
 .theme-dark{background:#1e1e1e;--background-primary:#1e1e1e;--background-modifier-border:#363636;--text-normal:#dadada;--text-muted:#b3b3b3;--text-faint:#666;--text-error:#fb464c}
@@ -118,7 +118,7 @@ const open = async () => {
 // --- Bloc ```calcul : rendu --------------------------------------------------
 {
 	const p = await open();
-	check("bloc : rendu", await p.evaluate(() => api.block("Circuit\nR = 220 ohm\nI = 15 mA\nU = R * I = 1 V\n\nf(x) = x^2\nf(3) =\nU / zz =\nTension : 2 * U =")), [
+	check("bloc : rendu", await p.evaluate(() => api.block("Circuit\nR = 220 ohm\nI = 15 mA\nU = R * I = 1 V\n\nf(x) = x^2\nf(3) =\nU / zz =\nTension : 2 * U =\nx = 27\nz = 46 mA\nx² * 3x + z =")), [
 		"Circuit",
 		"[R = 220~\\Omega]",
 		"[I = 15~\\mathrm{mA}]",
@@ -126,8 +126,11 @@ const open = async () => {
 		"",
 		"[f\\left(x\\right) = {x}^{2}]",
 		"[f\\left(3\\right) =] [9]",
-		"U / zz = ?",
+		"[\\frac{U}{\\mathit{zz}} =] ? (unknown: zz)",
 		"Tension : [2\\cdot U =] [6.6\\,\\mathrm{V}]",
+		"[x = 27]",
+		"[z = 46~\\mathrm{mA}]",
+		"[{x}^{2}\\cdot3~ x+ z =] ? (incompatible units)",
 	]);
 	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
 		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");

@@ -27,6 +27,10 @@ export function runBlockTests(): number {
 	check("un calcul déjà rempli est recalculé", results(["a = 2", "a * 3 = 5"]), ["assign", "6"]);
 	check("variable inconnue : résultat vide", results(["x =", "y * 2 ="]), ["?", "?"]);
 	check("fonctions", results(["f(x) = x^2 + 1", "f(3) =", "f(x) ="]), ["function", "10", "?"]);
+	check("unités incompatibles : erreur, pas un morceau de la ligne", results(["x = 27", "z = 46 mA", "x² * 3x + z =", "x² * 3x * z ="]), ["assign", "assign", "?", "2.716254 kA"]);
+	check("raison de l'échec gardée", ["z = 1 mA", "2 + z =", "1 V + z =", "U / zz =", "b * 2 ="].map((t, i, a) => evaluateBlock(a, S)[i].error?.slice(0, 22)),
+		[undefined, "Unexpected type of arg", "Units do not match", "Undefined symbol U", "Undefined symbol b"]);
+	check("étiquette avant le calcul", results(["U = 2 V", "Tension totale : 2 * U =", "$U * 3 =$"]), ["assign", "4 V", "6 V"]);
 	check("les variables restent dans le bloc", results(["b * 2 ="]), ["?"]);
 	check("U défini par sa ligne de calcul, pas par l'ancien résultat", results(["U = 2 * 3 = 99", "U + 1 ="]), ["6", "7"]);
 	check("==, <= et >= ignorés", results(["a <= b", "==x=="]), ["text", "text"]);
