@@ -4,9 +4,10 @@ import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { buildExtension, refreshEffect } from "../src/editor";
-import { DEFAULT_SETTINGS, Scope, walkDocument } from "../src/core";
+import { DEFAULT_SETTINGS, Scope } from "../src/core";
+import { walkDocument } from "../src/document";
 import { parseGraphBlock, renderGraph } from "../src/graph";
-import { makePostProcessor } from "../src/reading";
+import { calcBlockScope, makePostProcessor } from "../src/reading";
 import { setLocale } from "../src/i18n";
 import { renderCalcBlock } from "../src/blockview";
 
@@ -45,14 +46,16 @@ const api = {
 		return col;
 	},
 	// Bloc ```calcul : le LaTeX est remplacé par son texte entre crochets.
-	block(source: string) {
+	// `note` + `lineStart` : le bloc est dans une note, il voit les variables au-dessus.
+	block(source: string, note?: string, lineStart?: number) {
 		const el = document.body.appendChild(document.createElement("div"));
+		const scope = note === undefined ? undefined : calcBlockScope(note, lineStart ?? null, source, settings);
 		renderCalcBlock(el, source, settings, (tex) => {
 			const s = document.createElement("span");
 			s.className = "tex";
 			s.textContent = `[${tex}]`;
 			return s;
-		});
+		}, scope);
 		return [...el.querySelectorAll(".calcul-block > div")].map((d) => d.textContent);
 	},
 	setLocale,

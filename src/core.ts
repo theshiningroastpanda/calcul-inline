@@ -317,33 +317,4 @@ export function readAssignment(line: string, scope: Scope, settings: CalcSetting
 	return v === undefined ? null : [name, v];
 }
 
-// Parcourt un document ligne par ligne en gérant frontmatter, blocs de code et
-// variables. `visit` est appelé pour chaque ligne « normale » avec le scope
-// courant (variables définies au-dessus).
-export function walkDocument(
-	lines: Iterable<string>,
-	settings: CalcSettings,
-	visit: (lineNo: number, text: string, scope: Scope) => void,
-): void {
-	const scope: Scope = new Map();
-	let n = 0;
-	let inFront = false;
-	let fence: string | null = null;
-	for (const text of lines) {
-		n++;
-		if (n === 1 && text.trim() === "---") { inFront = true; continue; }
-		if (inFront) { if (/^(---|\.\.\.)\s*$/.test(text)) inFront = false; continue; }
-		const f = /^\s*(```+|~~~+)/.exec(text);
-		if (f) {
-			if (fence === null) fence = f[1][0];
-			else if (f[1][0] === fence) fence = null;
-			continue;
-		}
-		if (fence !== null) continue;
-		visit(n, text, scope);
-		const a = readAssignment(text, scope, settings);
-		if (a) scope.set(a[0], a[1]);
-	}
-}
-
 export { math, evaluate as rawEvaluate };

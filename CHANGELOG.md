@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Calculation blocks use the variables defined above them in the note, and the text below a block can use the variables defined in the block. Changing a variable above a block updates its results, in the note and in the rendered block.
+- A variable redefined in a block takes its new value from that line on, without changing the line above.
+
 ## 0.4.1
 
 - In a calculation block, Backspace and Delete now work inside a result: a result you erase is no longer written back straight away. It comes back at your next edit in the block if the line still ends with `=`.

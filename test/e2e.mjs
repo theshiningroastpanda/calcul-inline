@@ -115,6 +115,36 @@ const open = async () => {
 	await p.close();
 }
 
+// --- Bloc ```calcul : variables de la note -------------------------------------
+{
+	const p = await open();
+	// « 99 V » : résultat périmé, écrit hors d'Obsidian
+	await p.evaluate(() => { window.ed = api.editor("R = 220 ohm\n\n```calcul\nI = 15 mA\nU = R * I = 99 V\nR = 1 kohm\nU2 = R * I = 15 V\n```\n\nP = R * I =\nfin"); });
+	const lines = async () => (await p.evaluate(() => ed.doc())).split("\n");
+	check("note : texte sous le bloc, variables du bloc", await p.locator(".calcul-inline-ghost").allTextContents(), [" 15 V"]);
+	// Modifier sous le bloc ne touche pas le bloc
+	await p.click(".cm-line >> nth=10");
+	await p.keyboard.press("End");
+	await p.keyboard.type(" ok");
+	check("note : modification sous le bloc → bloc inchangé", (await lines())[4], "U = R * I = 99 V");
+	// Modifier R au-dessus met à jour U, pas U2 (R redéfini dans le bloc)
+	await p.click(".cm-line >> nth=0");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+	for (let i = 0; i < 3; i++) await p.keyboard.press("Backspace"); // efface « 220 »
+	await p.keyboard.type("330");
+	check("note : variable modifiée au-dessus → bloc à jour", [(await lines())[0], (await lines())[4], (await lines())[6]],
+		["R = 330 ohm", "U = R * I = 4.95 V", "U2 = R * I = 15 V"]);
+	await p.keyboard.press("Control+z");
+	check("note : Ctrl+Z annule la modification et le bloc", [(await lines())[0], (await lines())[4]], ["R = 220 ohm", "U = R * I = 99 V"]); // état d'avant, résultat périmé compris
+	// Une variable ajoutée au-dessus est vue par le bloc
+	await p.evaluate(() => ed.replaceAll("\n```calc\nk * 2 =\n```"));
+	await p.click(".cm-line >> nth=0");
+	await p.keyboard.type("k = 4");
+	check("note : variable ajoutée au-dessus", (await lines())[2], "k * 2 = 8");
+	await p.close();
+}
+
 // --- Bloc ```calcul : effacer un résultat ---------------------------------------
 {
 	const p = await open();
@@ -178,6 +208,12 @@ const open = async () => {
 	]);
 	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
 		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");
+	check("bloc : rendu avec les variables de la note", await p.evaluate(() =>
+		api.block("U = R * I =\nR = 1 kohm\nR * I =", "R = 220 ohm\nI = 15 mA\n```calcul\nU = R * I =\nR = 1 kohm\nR * I =\n```", 2)), [
+		"[U = R\\cdot I =] [3.3\\,\\mathrm{V}]",
+		"[R = 1~\\mathrm{k}\\Omega]",
+		"[R\\cdot I =] [15\\,\\mathrm{V}]",
+	]);
 	await p.close();
 }
 

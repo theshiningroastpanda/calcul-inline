@@ -1,7 +1,7 @@
 // Rendu d'un bloc ```calcul : chaque ligne en LaTeX, résultats recalculés à
 // chaque affichage (mode lecture, Live Preview, export PDF).
 import { BlockLine, evaluateBlock, isProse, keptText } from "./block";
-import { CalcSettings } from "./core";
+import { CalcSettings, Scope } from "./core";
 import { t } from "./i18n";
 import { exprToTex, valueToTex, varTex } from "./tex";
 
@@ -75,10 +75,11 @@ function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, rend
 	addMath(res, valueToTex(l.value, settings), renderTex);
 }
 
-export function renderCalcBlock(el: HTMLElement, source: string, settings: CalcSettings, renderTex: TexRenderer): void {
+/** `scope` : variables de la note définies au-dessus du bloc. */
+export function renderCalcBlock(el: HTMLElement, source: string, settings: CalcSettings, renderTex: TexRenderer, scope?: Scope): void {
 	const box = el.createDiv({ cls: "calcul-block" });
 	// data-line : index de la ligne dans le bloc, pour placer le curseur au clic.
-	evaluateBlock(source.split("\n"), settings).forEach((l, i) => {
+	evaluateBlock(source.split("\n"), settings, scope).forEach((l, i) => {
 		const attr = { "data-line": i };
 		if (l.kind === "blank") { box.createDiv({ cls: "calcul-block-blank", attr }); return; }
 		const kind = isProse(l, settings) ? "text" : l.kind;

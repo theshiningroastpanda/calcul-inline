@@ -1,5 +1,6 @@
 import { runBlockTests } from "./block.test";
-import { findCalc, walkDocument, DEFAULT_SETTINGS as S, Scope } from "../src/core";
+import { findCalc, DEFAULT_SETTINGS as S, Scope } from "../src/core";
+import { walkDocument } from "../src/document";
 const empty: Scope = new Map();
 const cases: [string, string | null][] = [
   ["5 * 8 / 4 =", "10"],

@@ -2,7 +2,8 @@
 //
 // Chaque ligne est une définition (« R = 220 ohm », « f(x) = x^2 »), un calcul
 // (ligne qui contient un « = » de résultat : « U = R * I = », « 2 * U = 6.6 V »),
-// du texte ou une ligne vide. Les variables sont propres au bloc.
+// du texte ou une ligne vide. Le bloc voit les variables de la note définies
+// au-dessus de lui, et le texte en dessous voit celles du bloc.
 //
 // Pour un calcul, tout ce qui suit le dernier « = » est le « résultat » : il
 // appartient au plugin, qui le réécrit quand le bloc change.
@@ -53,8 +54,13 @@ function isDefinition(parts: string[]): boolean {
 	return FN_HEAD.test(parts[0]);
 }
 
-export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLine[] {
-	const scope: Scope = new Map();
+/**
+ * Évalue un bloc. `initial` : variables de la note définies au-dessus du bloc
+ * (une définition dans le bloc les remplace à partir de sa ligne). Renvoie aussi
+ * les variables connues à la fin du bloc, pour le texte qui suit.
+ */
+export function runBlock(lines: string[], settings: CalcSettings, initial?: Scope): { lines: BlockLine[]; scope: Scope } {
+	const scope: Scope = new Map(initial);
 	const out: BlockLine[] = [];
 	for (const text of lines) {
 		const names = new Set(scope.keys());
@@ -117,7 +123,11 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 		}
 		out.push(line);
 	}
-	return out;
+	return { lines: out, scope };
+}
+
+export function evaluateBlock(lines: string[], settings: CalcSettings, initial?: Scope): BlockLine[] {
+	return runBlock(lines, settings, initial).lines;
 }
 
 /** Ce qui est écrit après le dernier « = » d'un calcul. */
@@ -153,9 +163,9 @@ export function cursorColumn(text: string, settings: CalcSettings): number {
 export interface BlockEdit { line: number; from: number; to: number; insert: string }
 
 /** Modifications à faire pour que les résultats écrits soient à jour. */
-export function blockEdits(lines: string[], settings: CalcSettings): BlockEdit[] {
+export function blockEdits(lines: string[], settings: CalcSettings, initial?: Scope): BlockEdit[] {
 	const edits: BlockEdit[] = [];
-	evaluateBlock(lines, settings).forEach((l, i) => {
+	evaluateBlock(lines, settings, initial).forEach((l, i) => {
 		if (!l.slot) return;
 		// Calcul en erreur : on ne touche à rien. Ce qui suit le « = » peut être du
 		// texte (« prix = cher », une URL…) ; seul un résultat calculé le remplace.

@@ -40,11 +40,12 @@ P = U * I = 49.5 mW
 
 Change `I` to `20 mA` and the note becomes `U = R * I = 4.4 V` and `P = U * I = 88 mW`. The block is displayed with LaTeX formatting, in reading view and PDF exports too.
 
-- A line `name = expression` defines a variable, `f(x) = …` a function. Variables only exist inside their block.
+- A line `name = expression` defines a variable, `f(x) = …` a function.
+- A block uses the variables defined above it in the note, and the text below a block can use the variables defined in it. A variable redefined in a block takes the new value from that line on; the line above is not changed. Changing a variable above a block updates the block's results.
 - Names are shown with a subscript after `_` or a final number: `R_1` and `R1` as R₁, `U_max` as U with "max" below.
 - In a calculation, the text after the last `=` is replaced by the result whenever it changes. If you erase a result yourself, it comes back at your next edit in the block.
 - A line that can't be computed, or a variable that can't be defined, shows `?` with the reason (incompatible units, unknown name…) and is never rewritten: text such as `price = high` stays as you wrote it. An outdated result is shown struck through until the line computes again.
-- Results are only rewritten when you edit the block in Obsidian. If the note is changed elsewhere (another editor, sync), the written results update at your next edit in the block; the displayed block is always recalculated.
+- Results are only rewritten when you edit the note in Obsidian, in the block or above it. If the note is changed elsewhere (another editor, sync), the written results update at your next edit there; the displayed block is always recalculated.
 - Ctrl+Z undoes an edit and its results in one step.
 - Turn off **Write results in calculation blocks** to only display the results.
 

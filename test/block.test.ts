@@ -2,7 +2,9 @@
 import { DEFAULT_SETTINGS as S } from "../src/core";
 import { blockEdits, cursorColumn, evaluateBlock, findCalcBlocks } from "../src/block";
 import { exprToTex, valueToTex, varTex } from "../src/tex";
-import { rawEvaluate } from "../src/core";
+import { findCalc, rawEvaluate } from "../src/core";
+import { walkDocument } from "../src/document";
+import { calcBlockScope } from "../src/reading";
 
 export function runBlockTests(): number {
 	let fail = 0;
@@ -122,6 +124,45 @@ export function runBlockTests(): number {
 	]), ["assign", "assign", "35 ohm", "assign", "1 kohm", "assign", "2 ohm", "assign", "3 ohm", "1.000015 Mohm"]);
 	check("tex : Ohm affiché Ω", exprToTex("15 Ohm", new Set(), S), "15~\\Omega");
 	check("une variable qui contient Ohm n'est pas touchée", results(["Ohm_total = 2", "Ohm_total * 3 ="]), ["assign", "6"]);
+
+	// --- Variables de la note dans les blocs, et dans l'autre sens -------------------
+	const docRun = (doc: string[]) => {
+		const out: string[] = [];
+		walkDocument(doc, S, (n, text, scope) => {
+			const m = findCalc(text, scope, S);
+			if (m) out.push(`L${n} ${m.result}`);
+		}, (fence, content, scope) => {
+			evaluateBlock(content, S, scope).forEach((l, i) => { if (l.slot) out.push(`L${fence + 1 + i} ${l.result ?? "?"}`); });
+		});
+		return out;
+	};
+	check("note → bloc → texte, et redéfinition dans le bloc", docRun([
+		"R = 220 ohm",          // 1
+		"",                     // 2
+		"```calcul",            // 3
+		"I = 15 mA",            // 4
+		"U = R * I =",          // 5
+		"R = 1 kohm",           // 6
+		"U2 = R * I =",         // 7
+		"```",                  // 8
+		"",                     // 9
+		"P = R * I =",          // 10
+		"U + U2 =",             // 11
+	]), ["L5 3.3 V", "L7 15 V", "L10 15 V", "L11 18.3 V"]);
+	check("seulement les variables au-dessus du bloc", docRun(["```calc", "a * 2 =", "```", "a = 5"]), ["L2 ?"]);
+	check("un 2e bloc voit le 1er, une fonction du texte est utilisable", docRun([
+		"f(x) = x^2", "```calc", "b = f(3)", "```", "```calc", "b + 1 =", "```",
+	]), ["L6 10"]);
+	check("autres blocs de code toujours ignorés", docRun(["```js", "c = 4", "```", "```calc", "c =", "```"]), ["L5 ?"]);
+	check("bloc non fermé : jusqu'à la fin", docRun(["d = 2", "```calc", "d * 3 ="]), ["L3 6"]);
+	check("« ``` » avec langage ne ferme pas un bloc", docRun(["```calc", "g = 1", "```js", "g + 1 =", "```", "g ="]), ["L4 2", "L6 1"]);
+	const note = "a = 1\n```calc\nx = a\n```\na = 2\n```calc\nx = a\n```\n```calc\ny = 3\n```";
+	const aOf = (lineStart: number | null, source: string) => String(calcBlockScope(note, lineStart, source, S).get("a"));
+	check("rendu : variables au-dessus d'un bloc", [aOf(1, "x = a"), aOf(5, "x = a"), aOf(8, "y = 3")], ["1", "2", "2"]);
+	check("rendu : ligne périmée → bloc retrouvé par son contenu, au plus près", [aOf(4, "x = a"), aOf(6, "x = a"), aOf(0, "y = 3"), aOf(null, "x = a")], ["2", "2", "2", "1"]);
+	check("rendu : bloc introuvable → aucune variable", calcBlockScope(note, 2, "z = 9", S).size, 0);
+	check("blockEdits avec les variables de la note", blockEdits(["U = R * 2 ="], S, new Map([["R", rawEvaluate("3 V")]])),
+		[{ line: 0, from: 11, to: 11, insert: " 6 V" }]);
 
 	// --- Définition impossible : l'erreur est sur sa ligne ---------------------------
 	check("définition en erreur", evaluateBlock(["a = 15 Ohmz", "b = 1 V + 1 mA", "c = 2", "f(x) = x + 1"], S)
