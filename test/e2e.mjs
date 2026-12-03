@@ -115,6 +115,91 @@ const open = async () => {
 	await p.close();
 }
 
+// --- Bloc ```calcul : variables de la note -------------------------------------
+{
+	const p = await open();
+	// « 99 V » : résultat périmé, écrit hors d'Obsidian
+	await p.evaluate(() => { window.ed = api.editor("R = 220 ohm\n\n```calcul\nI = 15 mA\nU = R * I = 99 V\nR = 1 kohm\nU2 = R * I = 15 V\n```\n\nP = R * I =\nfin"); });
+	const lines = async () => (await p.evaluate(() => ed.doc())).split("\n");
+	check("note : texte sous le bloc, variables du bloc", await p.locator(".calcul-inline-ghost").allTextContents(), [" 15 V"]);
+	// Modifier sous le bloc ne touche pas le bloc
+	await p.click(".cm-line >> nth=10");
+	await p.keyboard.press("End");
+	await p.keyboard.type(" ok");
+	check("note : modification sous le bloc → bloc inchangé", (await lines())[4], "U = R * I = 99 V");
+	// Modifier R au-dessus met à jour U, pas U2 (R redéfini dans le bloc)
+	await p.click(".cm-line >> nth=0");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+	for (let i = 0; i < 3; i++) await p.keyboard.press("Backspace"); // efface « 220 »
+	await p.keyboard.type("330");
+	check("note : variable modifiée au-dessus → bloc à jour", [(await lines())[0], (await lines())[4], (await lines())[6]],
+		["R = 330 ohm", "U = R * I = 4.95 V", "U2 = R * I = 15 V"]);
+	await p.keyboard.press("Control+z");
+	check("note : Ctrl+Z annule la modification et le bloc", [(await lines())[0], (await lines())[4]], ["R = 220 ohm", "U = R * I = 99 V"]); // état d'avant, résultat périmé compris
+	// Une variable ajoutée au-dessus est vue par le bloc
+	await p.evaluate(() => ed.replaceAll("\n```calc\nk * 2 =\n```"));
+	await p.click(".cm-line >> nth=0");
+	await p.keyboard.type("k = 4");
+	check("note : variable ajoutée au-dessus", (await lines())[2], "k * 2 = 8");
+	await p.close();
+}
+
+// --- Résultat inséré dans le texte, unité cachée par une variable ---------------
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("R = 330 ohm\nI = 15 mA\nU = R * I = 3.3 V\nU * 2 ="); });
+	check("texte : la variable suit la formule, pas le résultat inséré", await p.locator(".calcul-inline-ghost").allTextContents(), [" 9.9 V"]);
+	await p.close();
+}
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("A = 3\n2 A * 2 =\nB = 2\n2 * B ="); });
+	check("texte : avertissement à côté du résultat gris", await p.locator(".calcul-warning").allTextContents(), [" ⚠ A: your variable, not the unit"]);
+	await p.click(".cm-line >> nth=1");
+	await p.keyboard.press("End");
+	await p.keyboard.press("Tab");
+	check("texte : Tab n'insère pas l'avertissement", (await p.evaluate(() => ed.doc())).split("\n")[1], "2 A * 2 = 12");
+	const rows = await p.evaluate(() => api.block("A = 3\nI = 2 A\nI * 2 =\nC = 100 nF\n2 * C ="));
+	check("bloc : avertissement seulement sur « 2 A »", rows.map((r) => r.includes("⚠")), [false, true, false, false, false]);
+	check("bloc : texte de l'avertissement", rows[1].slice(rows[1].indexOf("⚠")), "⚠ A: your variable, not the unit");
+	await p.close();
+}
+
+// --- Bloc ```calcul : effacer un résultat ---------------------------------------
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("```calc\nR_1 = 15 ohm\nR_2 = 20 ohm\nR = R_1 + R_2 = 35 ohm\n```"); });
+	const line = async (n) => (await p.evaluate(() => ed.doc())).split("\n")[n];
+	await p.click(".cm-line >> nth=3");
+	await p.keyboard.press("End");
+	await p.keyboard.press("Backspace");
+	check("bloc : Retour arrière dans un résultat", await line(3), "R = R_1 + R_2 = 35 oh");
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Backspace");
+	check("bloc : résultat effacé entièrement", await line(3), "R = R_1 + R_2 =");
+	// Modifier une autre ligne du bloc récrit le résultat
+	await p.click(".cm-line >> nth=1");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+	await p.keyboard.press("Backspace");
+	await p.keyboard.type("6");
+	check("bloc : résultat récrit après une autre modification", [await line(1), await line(3)], ["R_1 = 16 ohm", "R = R_1 + R_2 = 36 ohm"]);
+	// Sélection du résultat puis Suppr
+	await p.click(".cm-line >> nth=3");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Shift+ArrowLeft");
+	await p.keyboard.press("Delete");
+	check("bloc : résultat sélectionné puis supprimé", (await line(3)).trimEnd(), "R = R_1 + R_2 =");
+	await p.keyboard.press("Control+z");
+	check("bloc : Ctrl+Z rend le résultat", await line(3), "R = R_1 + R_2 = 36 ohm");
+	// Effacer dans l'expression récrit toujours le résultat
+	await p.keyboard.press("End");
+	for (let i = 0; i < 9; i++) await p.keyboard.press("ArrowLeft"); // juste après « R_2 »
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Backspace"); // efface « + R_2 » et un espace
+	check("bloc : effacer dans l'expression met le résultat à jour", await line(3), "R = R_1 = 16 ohm");
+	await p.close();
+}
+
 // --- Bloc ```calcul : rendu --------------------------------------------------
 {
 	const p = await open();
@@ -134,8 +219,22 @@ const open = async () => {
 		"[{x}^{2}\\cdot3~ x+ z =] 46 mA ? (incompatible units)",
 		"Note : prix = cher",
 	]);
+	check("bloc : Ohm, indices et définition en erreur", await p.evaluate(() => api.block("U_max = 5 V\nR_1 = 15 Ohm\nR_2 = 20 kOhm\nR = R_1 + R_2 =\nI = U_max / R =\nx = 15 Ohmz")), [
+		"[U_{\\mathrm{max}} = 5~\\mathrm{V}]",
+		"[R_{1} = 15~\\Omega]",
+		"[R_{2} = 20~\\mathrm{k}\\Omega]",
+		"[R = R_{1}+ R_{2} =] [20.015\\,\\mathrm{k}\\Omega]",
+		"[I = \\frac{U_{\\mathrm{max}}}{R} =] [0.2498126405\\,\\mathrm{mA}]",
+		"[x = 15~\\mathit{Ohmz}] ? (unknown: Ohmz)",
+	]);
 	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
 		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");
+	check("bloc : rendu avec les variables de la note", await p.evaluate(() =>
+		api.block("U = R * I =\nR = 1 kohm\nR * I =", "R = 220 ohm\nI = 15 mA\n```calcul\nU = R * I =\nR = 1 kohm\nR * I =\n```", 2)), [
+		"[U = R\\cdot I =] [3.3\\,\\mathrm{V}]",
+		"[R = 1~\\mathrm{k}\\Omega]",
+		"[R\\cdot I =] [15\\,\\mathrm{V}]",
+	]);
 	await p.close();
 }
 

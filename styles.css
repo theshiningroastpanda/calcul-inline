@@ -23,6 +23,9 @@
 .calcul-block-stale { color: var(--text-muted); text-decoration: line-through; }
 .calcul-block-reason { color: var(--text-error); font-size: var(--font-ui-smaller); }
 
+/* Variable qui cache une unité (« 2 A » avec A défini) */
+.calcul-warning { color: var(--text-warning); font-size: var(--font-ui-smaller); font-style: normal; white-space: pre; }
+
 /* ---- Graphes ---- */
 .calcul-graph {
   --cg-s1: #2a78d6; --cg-s2: #eb6834; --cg-s3: #1baf7a; --cg-s4: #eda100;

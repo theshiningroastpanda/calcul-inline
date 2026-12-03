@@ -1,7 +1,9 @@
 // Mode lecture (et export PDF) : ajoute le résultat après les calculs en texte.
 import { MarkdownPostProcessorContext } from "obsidian";
-import { CalcSettings, Scope, findCalc, walkDocument } from "./core";
+import { CalcSettings, Scope, findCalc } from "./core";
+import { walkDocument } from "./document";
 import { parseGraphBlock, renderGraph, specForDefinition } from "./graph";
+import { t as tr } from "./i18n";
 
 // Cache : scope disponible à chaque ligne du dernier document vu.
 let cache: { key: string; scopes: Scope[] } | null = null;
@@ -65,7 +67,9 @@ export function makePostProcessor(getSettings: () => CalcSettings) {
 			}
 			const m = findCalc(line, scope, settings);
 			if (!m) continue;
-			t.after(createSpan({ cls: "calcul-inline-result", text: (/\s$/.test(t.data) ? "" : " ") + m.result }));
+			const res = createSpan({ cls: "calcul-inline-result", text: (/\s$/.test(t.data) ? "" : " ") + m.result });
+			if (m.hidden?.length) res.createSpan({ cls: "calcul-warning", text: ` ⚠ ${tr("warn.hidden", m.hidden.join(", "))}` });
+			t.after(res);
 		}
 
 		// Graphes sous les définitions de fonctions
@@ -79,6 +83,32 @@ export function makePostProcessor(getSettings: () => CalcSettings) {
 			}
 		}
 	};
+}
+
+// Cache : variables connues juste avant chaque bloc ```calcul du dernier document vu.
+let blockCache: { key: string; blocks: { fence: number; source: string; scope: Scope }[] } | null = null;
+
+/**
+ * Variables de la note définies au-dessus d'un bloc ```calcul. Le bloc est
+ * retrouvé par sa ligne d'ouverture (`lineStart`, à partir de 0) ; si elle ne
+ * correspond plus (note modifiée depuis), par son contenu, au plus près.
+ */
+export function calcBlockScope(text: string, lineStart: number | null, source: string, settings: CalcSettings): Scope {
+	const key = `${settings.precision}|${settings.decimalComma}|${text}`;
+	if (!blockCache || blockCache.key !== key) {
+		const blocks: { fence: number; source: string; scope: Scope }[] = [];
+		walkDocument(text.split("\n"), settings, () => {}, (fence, content, scope) => {
+			blocks.push({ fence, source: content.join("\n"), scope: new Map(scope) });
+		});
+		blockCache = { key, blocks };
+	}
+	const { blocks } = blockCache;
+	const at = lineStart === null ? undefined : blocks.find((b) => b.fence === lineStart + 1);
+	if (at && at.source === source) return at.scope;
+	const same = blocks.filter((b) => b.source === source);
+	const target = lineStart === null ? 0 : lineStart + 1;
+	same.sort((a, b) => Math.abs(a.fence - target) - Math.abs(b.fence - target));
+	return same[0]?.scope ?? at?.scope ?? new Map<string, unknown>();
 }
 
 /** Bloc ```graph / ```graphe */

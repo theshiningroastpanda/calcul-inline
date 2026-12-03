@@ -2,7 +2,8 @@
 import { ChangeSet, EditorState, Extension, Prec, RangeSetBuilder, StateEffect, StateField, Transaction, TransactionSpec } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType, keymap } from "@codemirror/view";
 import { blockEdits, findCalcBlocks } from "./block";
-import { CalcMatch, CalcSettings, findCalc, walkDocument } from "./core";
+import { CalcMatch, CalcSettings, findCalc } from "./core";
+import { scopeKey, walkDocument } from "./document";
 import { GraphSpec, renderGraph, specForDefinition } from "./graph";
 import { t } from "./i18n";
 
@@ -52,14 +53,22 @@ export function insertCalc(view: EditorView, m: Located): void {
 
 class GhostWidget extends WidgetType {
 	constructor(readonly text: string, readonly m: Located) { super(); }
-	eq(other: GhostWidget) { return other.text === this.text && other.m.lineFrom === this.m.lineFrom; }
+	eq(other: GhostWidget) {
+		return other.text === this.text && other.m.lineFrom === this.m.lineFrom && String(other.m.hidden) === String(this.m.hidden);
+	}
 	toDOM(view: EditorView): HTMLElement {
 		const span = createSpan({ cls: "calcul-inline-ghost", text: this.text, attr: { "aria-label": t("ghost.hint") } });
 		span.addEventListener("mousedown", (e) => {
 			e.preventDefault();
 			insertCalc(view, this.m);
 		});
-		return span;
+		if (!this.m.hidden?.length) return span;
+		// Avertissement à côté du résultat, jamais inséré dans la note.
+		const wrap = createSpan();
+		wrap.append(span, createSpan({
+			cls: "calcul-warning", text: ` ⚠ ${t("warn.hidden", this.m.hidden.join(", "))}`, attr: { "aria-label": t("warn.hidden.hint") },
+		}));
+		return wrap;
 	}
 	ignoreEvent() { return false; }
 }
@@ -133,9 +142,13 @@ export function buildExtension(getSettings: () => CalcSettings): Extension {
 }
 
 /**
- * Blocs ```calcul : quand l'utilisateur modifie un bloc, les résultats écrits
+ * Blocs ```calcul : quand l'utilisateur modifie la note, les résultats écrits
  * après les « = » sont mis à jour dans la MÊME transaction. Un Ctrl+Z annule donc
  * la frappe et ses résultats d'un coup, et rien ne boucle.
+ *
+ * Un bloc voit les variables de la note au-dessus de lui : une modification
+ * peut donc changer le bloc où elle a lieu et tous ceux en dessous, jamais ceux
+ * au-dessus. On recalcule ceux-là et on ne récrit que les résultats qui diffèrent.
  *
  * Seules les modifications faites au clavier ou à la souris comptent : rien
  * n'est réécrit à l'ouverture, ni quand le fichier change sur disque ou par
@@ -149,34 +162,42 @@ export function blockResultsFilter(getSettings: () => CalcSettings): Extension {
 		if (!settings.writeBlockResults) return tr;
 
 		const doc = tr.newDoc;
-		const touched: [number, number][] = [];
-		tr.changes.iterChangedRanges((_fa, _ta, fromB, toB) => {
-			touched.push([doc.lineAt(fromB).number - 1, doc.lineAt(toB).number - 1]);
+		// Première ligne modifiée (numéro à partir de 1) : les blocs qui finissent
+		// avant ne peuvent pas changer.
+		let firstTouched = Infinity;
+		tr.changes.iterChangedRanges((_fa, _ta, fromB) => {
+			firstTouched = Math.min(firstTouched, doc.lineAt(fromB).number);
 		});
 
+		// Rien à faire sans bloc ```calcul qui contient la modification ou la suit
+		// (repérage rapide, sans aucun calcul).
+		if (!findCalcBlocks(doc.iterLines()).some((b) => b.end + 1 >= firstTouched)) return tr;
+
+		// Positions (dans le nouveau document) effacées par l'utilisateur. Un résultat
+		// qu'il vient d'effacer, même en partie, n'est pas récrit tout de suite : sinon
+		// Retour arrière ou Suppr dans un résultat ne ferait rien. Il revient à la
+		// prochaine modification si la ligne finit encore par « = ».
+		const erased: number[] = [];
+		if (tr.isUserEvent("delete")) tr.changes.iterChangedRanges((_fa, _ta, fromB) => { erased.push(fromB); });
+
 		const changes: { from: number; to: number; insert: string }[] = [];
-		for (const b of findCalcBlocks(doc.iterLines())) {
-			if (!touched.some(([a, z]) => z >= b.start && a <= b.end)) continue;
-			const first = b.start + 1; // première ligne de contenu (index 0)
-			const last = Math.min(b.end, doc.lines) - 1;
-			if (last < first) continue;
-			const lines: string[] = [];
-			for (let i = first; i <= last; i++) lines.push(doc.line(i + 1).text);
-			for (const e of blockEdits(lines, settings)) {
-				const line = doc.line(first + e.line + 1);
-				changes.push({ from: line.from + e.from, to: line.from + e.to, insert: e.insert });
+		walkDocument(doc.iterLines(), settings, () => {}, (fence, content, scope) => {
+			// Lignes du bloc : fence + 1 … fence + content.length ; fermeture juste après.
+			if (fence + content.length + 1 < firstTouched) return;
+			for (const e of blockEdits(content, settings, scope)) {
+				const line = doc.line(fence + 1 + e.line);
+				const from = line.from + e.from;
+				const to = line.from + e.to;
+				if (erased.some((pos) => pos >= from && pos <= to)) continue;
+				changes.push({ from, to, insert: e.insert });
 			}
-		}
+		});
 		if (!changes.length) return tr;
 
 		// Le curseur placé juste avant un résultat inséré passe après lui.
 		const ours = ChangeSet.of(changes, doc.length);
 		return [tr, { changes: ours, sequential: true, selection: tr.newSelection.map(ours, 1) }];
 	});
-}
-
-function scopeKey(scope: Map<string, unknown>): string {
-	return [...scope].map(([k, v]) => k + "=" + String((v as { syntax?: string })?.syntax ?? v)).join(";");
 }
 
 class GraphWidget extends WidgetType {

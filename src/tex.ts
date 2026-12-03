@@ -21,12 +21,17 @@ export function unitTex(name: string): string {
 	return `\\mathrm{${name}}`;
 }
 
-/** Nom de variable → LaTeX : « f0 » → f_{0}, « Vcc » → \mathit{Vcc}. */
+/**
+ * Nom de variable → LaTeX : « f0 » et « f_0 » → f_{0}, « U_max » → U_{\mathrm{max}},
+ * « Vcc » → \mathit{Vcc}. L'indice commence au premier « _ ».
+ */
 export function varTex(name: string): string {
-	const m = /^([A-Za-z]+?)_?(\d+)$/.exec(name);
-	const base = m ? m[1] : name.replace(/_/g, "\\_");
-	const tex = base.length > 1 ? `\\mathit{${base}}` : base;
-	return m ? `${tex}_{${m[2]}}` : tex;
+	const base = (b: string) => (b.length > 1 ? `\\mathit{${b}}` : b);
+	const num = /^([A-Za-z]+?)_?(\d+)$/.exec(name);
+	if (num) return `${base(num[1])}_{${num[2]}}`;
+	const sub = /^([A-Za-z][A-Za-z0-9]*)_([A-Za-z0-9_]+)$/.exec(name);
+	if (sub) return `${base(sub[1])}_{\\mathrm{${sub[2].replace(/_/g, "\\_")}}}`;
+	return base(name.replace(/_/g, "\\_"));
 }
 
 function numberTex(s: string): string {

@@ -1,17 +1,21 @@
-import { App, MarkdownPostProcessorContext, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, finishRenderMath, getLanguage, loadMathJax, renderMath } from "obsidian";
+import { App, Editor, MarkdownFileInfo, MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, debounce, finishRenderMath, getLanguage, loadMathJax, renderMath } from "obsidian";
 import { Extension } from "@codemirror/state";
-import { CalcMatch, CalcSettings, DEFAULT_SETTINGS, findCalc, walkDocument } from "./core";
+import { CalcMatch, CalcSettings, DEFAULT_SETTINGS, findCalc } from "./core";
+import { scopeKey, walkDocument } from "./document";
 import { BLOCK_LANGUAGES, cursorColumn } from "./block";
 import { renderCalcBlock } from "./blockview";
 import { buildExtension } from "./editor";
 import { setLocale, t } from "./i18n";
-import { makeGraphBlockProcessor, makePostProcessor } from "./reading";
+import { calcBlockScope, makeGraphBlockProcessor, makePostProcessor } from "./reading";
 
 export default class CalculInlinePlugin extends Plugin {
 	settings: CalcSettings = { ...DEFAULT_SETTINGS };
 	// Même tableau tout au long de la vie du plugin : on le vide/remplit puis
 	// workspace.updateOptions() reconfigure les éditeurs ouverts.
 	private editorExtensions: Extension[] = [];
+	// Blocs ```calcul affichés, pour les redessiner quand une variable de la note
+	// au-dessus d'eux change (Obsidian ne les redessine que si leur contenu change).
+	private calcBlocks = new Set<RenderedBlock>();
 
 	async onload() {
 		setLocale(getLanguage());
@@ -31,11 +35,17 @@ export default class CalculInlinePlugin extends Plugin {
 		for (const lang of BLOCK_LANGUAGES) {
 			this.registerMarkdownCodeBlockProcessor(lang, async (source, el, ctx) => {
 				el.addEventListener("click", (e) => this.editBlockAt(el, ctx, e));
-				await loadMathJax();
-				renderCalcBlock(el, source, this.settings, (tex) => renderMath(tex, false));
-				await finishRenderMath();
+				const block: RenderedBlock = { el, source, ctx, key: "" };
+				const info = ctx.getSectionInfo(el);
+				await this.renderBlock(block, info?.text ?? null, info?.lineStart ?? null);
+				this.calcBlocks.add(block);
+				const child = new MarkdownRenderChild(el);
+				child.onunload = () => { this.calcBlocks.delete(block); };
+				ctx.addChild(child);
 			});
 		}
+		this.registerEvent(this.app.workspace.on("editor-change", debounce(
+			(editor: Editor, info: MarkdownView | MarkdownFileInfo) => { void this.refreshBlocks(editor, info); }, 250, true)));
 
 		this.addCommand({
 			id: "toggle-graphs",
@@ -70,6 +80,28 @@ export default class CalculInlinePlugin extends Plugin {
 		this.addSettingTab(new CalculInlineSettingTab(this.app, this));
 	}
 
+	/** Dessine un bloc ```calcul avec les variables de la note au-dessus de lui. */
+	private async renderBlock(block: RenderedBlock, text: string | null, lineStart: number | null): Promise<void> {
+		const scope = text === null ? new Map<string, unknown>() : calcBlockScope(text, lineStart, block.source, this.settings);
+		block.key = scopeKey(scope);
+		await loadMathJax();
+		block.el.empty();
+		renderCalcBlock(block.el, block.source, this.settings, (tex) => renderMath(tex, false), scope);
+		await finishRenderMath();
+	}
+
+	/** Après une modification : redessine les blocs dont les variables au-dessus ont changé. */
+	private async refreshBlocks(editor: Editor, info: MarkdownView | MarkdownFileInfo): Promise<void> {
+		const container = info instanceof MarkdownView ? info.containerEl : null;
+		const text = editor.getValue();
+		for (const block of this.calcBlocks) {
+			if (!block.el.isConnected || (container && !container.contains(block.el))) continue;
+			const lineStart = block.ctx.getSectionInfo(block.el)?.lineStart ?? null;
+			const key = scopeKey(calcBlockScope(text, lineStart, block.source, this.settings));
+			if (key !== block.key) await this.renderBlock(block, text, lineStart);
+		}
+	}
+
 	/**
 	 * Live Preview : un clic sur une ligne du bloc rendu place le curseur sur la
 	 * ligne correspondante, ce qui affiche le code du bloc (sans passer par le
@@ -101,6 +133,14 @@ export default class CalculInlinePlugin extends Plugin {
 			if (leaf.view instanceof MarkdownView) leaf.view.previewMode.rerender(true);
 		});
 	}
+}
+
+interface RenderedBlock {
+	el: HTMLElement;
+	source: string;
+	ctx: MarkdownPostProcessorContext;
+	/** Empreinte des variables utilisées au dernier dessin. */
+	key: string;
 }
 
 class CalculInlineSettingTab extends PluginSettingTab {

@@ -21,11 +21,13 @@ const en = {
 	"graph.nothing": "No function to plot.",
 	"graph.aria": "Graph of {0}",
 	"set.blockResults.name": "Write results in calculation blocks",
-	"set.blockResults.desc": "In calcul code blocks, write each result after its “=” and keep it up to date as you edit the block. Text after the last “=” of a calculation is replaced. When off, results are only displayed.",
+	"set.blockResults.desc": "In calcul code blocks, write each result after its “=” and keep it up to date as you edit the note. Text after the last “=” of a calculation is replaced. When off, results are only displayed.",
 	"block.error": "Cannot calculate this line",
 	"block.err.units": "incompatible units",
 	"block.err.undefined": "unknown: {0}",
 	"block.err.syntax": "incomplete or invalid expression",
+	"warn.hidden": "{0}: your variable, not the unit",
+	"warn.hidden.hint": "A variable with this name is defined above, so it is used instead of the unit. Rename the variable to use the unit.",
 };
 
 type Key = keyof typeof en;
@@ -50,11 +52,13 @@ const fr: Record<Key, string> = {
 	"graph.nothing": "Aucune fonction à tracer.",
 	"graph.aria": "Graphe de {0}",
 	"set.blockResults.name": "Écrire les résultats dans les blocs de calcul",
-	"set.blockResults.desc": "Dans les blocs de code « calcul », écrit chaque résultat après son « = » et le tient à jour pendant que tu modifies le bloc. Le texte après le dernier « = » d'un calcul est remplacé. Désactivé : les résultats sont seulement affichés.",
+	"set.blockResults.desc": "Dans les blocs de code « calcul », écrit chaque résultat après son « = » et le tient à jour pendant que tu modifies la note. Le texte après le dernier « = » d'un calcul est remplacé. Désactivé : les résultats sont seulement affichés.",
 	"block.error": "Impossible de calculer cette ligne",
 	"block.err.units": "unités incompatibles",
 	"block.err.undefined": "inconnu : {0}",
 	"block.err.syntax": "expression incomplète ou invalide",
+	"warn.hidden": "{0} : ta variable, pas l'unité",
+	"warn.hidden.hint": "Une variable de ce nom est définie plus haut, elle remplace l'unité. Renomme la variable pour utiliser l'unité.",
 };
 
 let current: Record<Key, string> = en;

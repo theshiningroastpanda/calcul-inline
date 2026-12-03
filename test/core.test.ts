@@ -1,5 +1,6 @@
 import { runBlockTests } from "./block.test";
-import { findCalc, walkDocument, DEFAULT_SETTINGS as S, Scope } from "../src/core";
+import { findCalc, DEFAULT_SETTINGS as S, Scope } from "../src/core";
+import { walkDocument } from "../src/document";
 const empty: Scope = new Map();
 const cases: [string, string | null][] = [
   ["5 * 8 / 4 =", "10"],
@@ -8,6 +9,8 @@ const cases: [string, string | null][] = [
   ["a 5*8 =", "40"],
   ["Résultat: 2^10 =", "1024"],
   ["5 V / 2 kohm =", "2.5 mA"],
+  ["5 V / 2 kOhm =", "2.5 mA"],
+  ["15 Ohm * 2 =", "30 ohm"],
   ["1/(2*pi*1 kohm*100 nF) =", null], // rempli plus bas
   ["$5 \\cdot 8 / 4 =$", "10"],
   ["on a $\\frac{10}{4} =$ ok", null],

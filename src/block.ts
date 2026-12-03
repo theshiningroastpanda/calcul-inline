@@ -2,11 +2,12 @@
 //
 // Chaque ligne est une définition (« R = 220 ohm », « f(x) = x^2 »), un calcul
 // (ligne qui contient un « = » de résultat : « U = R * I = », « 2 * U = 6.6 V »),
-// du texte ou une ligne vide. Les variables sont propres au bloc.
+// du texte ou une ligne vide. Le bloc voit les variables de la note définies
+// au-dessus de lui, et le texte en dessous voit celles du bloc.
 //
 // Pour un calcul, tout ce qui suit le dernier « = » est le « résultat » : il
 // appartient au plugin, qui le réécrit quand le bloc change.
-import { CalcSettings, Scope, evaluateExpr, formatValue, isReservedName, normalize, plausibleStart, readAssignment, splitOnEquals } from "./core";
+import { CalcSettings, Scope, evaluateExpr, formatValue, isReservedName, normalize, plausibleStart, readAssignment, splitOnEquals, unitsHiddenBy } from "./core";
 
 export const BLOCK_LANGUAGES = ["calcul", "calc"];
 
@@ -29,6 +30,8 @@ export interface BlockLine {
 	error?: string;
 	/** Noms des variables et fonctions connues à cette ligne. */
 	names: Set<string>;
+	/** Variables qui cachent une unité après un nombre (« 2 A » avec A défini). */
+	hidden?: string[];
 }
 
 const IDENT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/;
@@ -53,8 +56,13 @@ function isDefinition(parts: string[]): boolean {
 	return FN_HEAD.test(parts[0]);
 }
 
-export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLine[] {
-	const scope: Scope = new Map();
+/**
+ * Évalue un bloc. `initial` : variables de la note définies au-dessus du bloc
+ * (une définition dans le bloc les remplace à partir de sa ligne). Renvoie aussi
+ * les variables connues à la fin du bloc, pour le texte qui suit.
+ */
+export function runBlock(lines: string[], settings: CalcSettings, initial?: Scope): { lines: BlockLine[]; scope: Scope } {
+	const scope: Scope = new Map(initial);
 	const out: BlockLine[] = [];
 	for (const text of lines) {
 		const names = new Set(scope.keys());
@@ -65,14 +73,24 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 
 		if (isDefinition(parts)) {
 			const fn = FN_HEAD.exec(parts[0]);
+			// Avant d'enregistrer la variable : « A = 2 A » parle de l'unité A.
+			const hiddenBefore = fn ? [] : unitsHiddenBy(normalize(parts[1].trim(), settings), scope);
 			const a = readAssignment(text, scope, settings);
 			if (a) scope.set(a[0], a[1]);
-			out.push({
+			const def: BlockLine = {
 				kind: fn ? "function" : "assign", text, names,
 				name: fn ? fn[1] : IDENT.exec(parts[0])?.[1],
 				params: fn ? fn[2].split(",").map((p) => p.trim()) : undefined,
 				expr: parts[1].trim(),
-			});
+			};
+			// Variable impossible à définir : la raison est gardée pour l'afficher sur
+			// sa ligne (sinon l'erreur n'apparaît que plus bas, « inconnu : R_1 »).
+			if (hiddenBefore.length) def.hidden = hiddenBefore;
+			if (!a && !fn) {
+				const r = evaluateExpr(normalize(def.expr ?? "", settings), scope);
+				def.error = "error" in r ? r.error : "";
+			}
+			out.push(def);
 			continue;
 		}
 
@@ -93,6 +111,8 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 		// Comme en texte normal : un mot inconnu en tête n'est pas lu comme une unité
 		// (« b * 2 » ne donne pas « 2 b », le barn).
 		const word = /^[A-Za-z_]\w*/.exec(line.expr)?.[0];
+		const hidden = unitsHiddenBy(line.expr, scope);
+		if (hidden.length) line.hidden = hidden;
 		const r = word && !plausibleStart(line.expr, scope)
 			? { error: `Undefined symbol ${word}` }
 			: evaluateExpr(line.expr, scope);
@@ -110,7 +130,11 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 		}
 		out.push(line);
 	}
-	return out;
+	return { lines: out, scope };
+}
+
+export function evaluateBlock(lines: string[], settings: CalcSettings, initial?: Scope): BlockLine[] {
+	return runBlock(lines, settings, initial).lines;
 }
 
 /** Ce qui est écrit après le dernier « = » d'un calcul. */
@@ -146,9 +170,9 @@ export function cursorColumn(text: string, settings: CalcSettings): number {
 export interface BlockEdit { line: number; from: number; to: number; insert: string }
 
 /** Modifications à faire pour que les résultats écrits soient à jour. */
-export function blockEdits(lines: string[], settings: CalcSettings): BlockEdit[] {
+export function blockEdits(lines: string[], settings: CalcSettings, initial?: Scope): BlockEdit[] {
 	const edits: BlockEdit[] = [];
-	evaluateBlock(lines, settings).forEach((l, i) => {
+	evaluateBlock(lines, settings, initial).forEach((l, i) => {
 		if (!l.slot) return;
 		// Calcul en erreur : on ne touche à rien. Ce qui suit le « = » peut être du
 		// texte (« prix = cher », une URL…) ; seul un résultat calculé le remplace.

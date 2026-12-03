@@ -25,6 +25,7 @@ export interface CalcMatch {
 	expr: string;       // expression évaluée (après conversion)
 	result: string;     // résultat formaté
 	value: unknown;     // valeur brute (pour l'affichage LaTeX)
+	hidden?: string[];  // variables qui cachent une unité (« 2 A » avec A défini)
 }
 
 export type Scope = Map<string, unknown>;
@@ -140,6 +141,9 @@ export function normalize(raw: string, settings: CalcSettings): string {
 		.replace(/√\s*([0-9.]+)/g, "sqrt($1)")
 		.replace(/µ|μ/g, "u")
 		.replace(/Ω/g, "ohm")
+		// mathjs ne connaît que « ohm » : « Ohm », « kOhm », « Ohms » aussi acceptés.
+		// Pas après une lettre ni « _ » (sans lookbehind : iOS < 16.4).
+		.replace(/(^|[^A-Za-z_])([kMGmu]?)Ohms?(?![A-Za-z0-9_])/g, "$1$2ohm")
 		.replace(/{/g, "(").replace(/}/g, ")");
 	if (settings.decimalComma) s = s.replace(/(\d),(\d)/g, "$1.$2");
 	return s.trim();
@@ -251,7 +255,11 @@ export function findCalc(line: string, scope: Scope, settings: CalcSettings): Ca
 		const v = tryEvaluate(expr, scope);
 		if (v === undefined) continue;
 		const spaces = m[1].length;
-		return { eq, start: start + p, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings), value: v };
+		const hidden = unitsHiddenBy(expr, scope);
+		return {
+			eq, start: start + p, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings), value: v,
+			...(hidden.length ? { hidden } : {}),
+		};
 	}
 	return null;
 }
@@ -306,41 +314,30 @@ export function readAssignment(line: string, scope: Scope, settings: CalcSetting
 	if (!m) return null;
 	const name = m[1];
 	if (FUNCS.has(name) || CONSTS.has(name)) return null;
-	// « x = 5*2 = 10 » : on prend le dernier membre
+	// « U = R * I = 3.3 V » (résultat inséré) : U vaut la formule, pas le nombre
+	// écrit, qui ne suit plus R. Premier membre qui se calcule ; « x = prix * 2 = 10 »
+	// avec prix inconnu garde 10.
 	const parts = splitOnEquals(m[2]).map((p) => p.trim()).filter(Boolean);
-	const rhs = parts[parts.length - 1];
-	if (!rhs) return null;
-	const v = tryEvaluate(normalize(rhs, settings), scope);
-	return v === undefined ? null : [name, v];
+	for (const rhs of parts) {
+		const v = tryEvaluate(normalize(rhs, settings), scope);
+		if (v !== undefined) return [name, v];
+	}
+	return null;
 }
 
-// Parcourt un document ligne par ligne en gérant frontmatter, blocs de code et
-// variables. `visit` est appelé pour chaque ligne « normale » avec le scope
-// courant (variables définies au-dessus).
-export function walkDocument(
-	lines: Iterable<string>,
-	settings: CalcSettings,
-	visit: (lineNo: number, text: string, scope: Scope) => void,
-): void {
-	const scope: Scope = new Map();
-	let n = 0;
-	let inFront = false;
-	let fence: string | null = null;
-	for (const text of lines) {
-		n++;
-		if (n === 1 && text.trim() === "---") { inFront = true; continue; }
-		if (inFront) { if (/^(---|\.\.\.)\s*$/.test(text)) inFront = false; continue; }
-		const f = /^\s*(```+|~~~+)/.exec(text);
-		if (f) {
-			if (fence === null) fence = f[1][0];
-			else if (f[1][0] === fence) fence = null;
-			continue;
-		}
-		if (fence !== null) continue;
-		visit(n, text, scope);
-		const a = readAssignment(text, scope, settings);
-		if (a) scope.set(a[0], a[1]);
+/**
+ * Variables qui cachent une unité juste après un nombre : avec « A = 3 », « 2 A »
+ * vaut 6 et non 2 ampères. `expr` est déjà normalisée. Seul le cas nombre + nom
+ * est signalé : « C = 100 nF » puis « 2 * C » ne pose aucun problème.
+ */
+export function unitsHiddenBy(expr: string, scope: Scope): string[] {
+	const out: string[] = [];
+	const re = /(^|[^A-Za-z0-9_.])(\d+\.?\d*(?:e[+-]?\d+)?)\s*([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\s*\()/g;
+	for (let m = re.exec(expr); m; m = re.exec(expr)) {
+		const name = m[3];
+		if (scope.has(name) && isUnitName(name) && !out.includes(name)) out.push(name);
 	}
+	return out;
 }
 
 export { math, evaluate as rawEvaluate };
