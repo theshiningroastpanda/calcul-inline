@@ -26,6 +26,8 @@ const en = {
 	"block.err.units": "incompatible units",
 	"block.err.undefined": "unknown: {0}",
 	"block.err.syntax": "incomplete or invalid expression",
+	"warn.hidden": "{0}: your variable, not the unit",
+	"warn.hidden.hint": "A variable with this name is defined above, so it is used instead of the unit. Rename the variable to use the unit.",
 };
 
 type Key = keyof typeof en;
@@ -55,6 +57,8 @@ const fr: Record<Key, string> = {
 	"block.err.units": "unités incompatibles",
 	"block.err.undefined": "inconnu : {0}",
 	"block.err.syntax": "expression incomplète ou invalide",
+	"warn.hidden": "{0} : ta variable, pas l'unité",
+	"warn.hidden.hint": "Une variable de ce nom est définie plus haut, elle remplace l'unité. Renomme la variable pour utiliser l'unité.",
 };
 
 let current: Record<Key, string> = en;

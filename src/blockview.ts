@@ -32,6 +32,7 @@ function renderDefinition(row: HTMLElement, l: BlockLine, settings: CalcSettings
 		row.appendText(" ");
 		renderError(row, l.error);
 	}
+	renderHidden(row, l);
 }
 
 /** Raison lisible d'un échec, à partir du message de mathjs. */
@@ -42,6 +43,12 @@ function errorReason(message: string | undefined): string {
 	if (u) return t("block.err.undefined", u[1]);
 	if (/Unexpected|Parenthesis|Value expected|end of expression/i.test(m)) return t("block.err.syntax");
 	return "";
+}
+
+/** Avertissement : variable qui cache une unité (« 2 A » avec A défini). */
+function renderHidden(row: HTMLElement, l: BlockLine): void {
+	if (!l.hidden?.length) return;
+	row.createSpan({ cls: "calcul-warning", text: ` ⚠ ${t("warn.hidden", l.hidden.join(", "))}`, attr: { "aria-label": t("warn.hidden.hint") } });
 }
 
 /** « ? » rouge suivi de la raison de l'échec, quand elle est connue. */
@@ -69,10 +76,12 @@ function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, rend
 		const kept = keptText(l);
 		if (kept) row.createSpan({ cls: "calcul-block-stale", text: `${kept} ` });
 		renderError(row, l.error);
+		renderHidden(row, l);
 		return;
 	}
 	const res = row.createSpan({ cls: "calcul-block-result" });
 	addMath(res, valueToTex(l.value, settings), renderTex);
+	renderHidden(row, l);
 }
 
 /** `scope` : variables de la note définies au-dessus du bloc. */

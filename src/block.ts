@@ -7,7 +7,7 @@
 //
 // Pour un calcul, tout ce qui suit le dernier « = » est le « résultat » : il
 // appartient au plugin, qui le réécrit quand le bloc change.
-import { CalcSettings, Scope, evaluateExpr, formatValue, isReservedName, normalize, plausibleStart, readAssignment, splitOnEquals } from "./core";
+import { CalcSettings, Scope, evaluateExpr, formatValue, isReservedName, normalize, plausibleStart, readAssignment, splitOnEquals, unitsHiddenBy } from "./core";
 
 export const BLOCK_LANGUAGES = ["calcul", "calc"];
 
@@ -30,6 +30,8 @@ export interface BlockLine {
 	error?: string;
 	/** Noms des variables et fonctions connues à cette ligne. */
 	names: Set<string>;
+	/** Variables qui cachent une unité après un nombre (« 2 A » avec A défini). */
+	hidden?: string[];
 }
 
 const IDENT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/;
@@ -71,6 +73,8 @@ export function runBlock(lines: string[], settings: CalcSettings, initial?: Scop
 
 		if (isDefinition(parts)) {
 			const fn = FN_HEAD.exec(parts[0]);
+			// Avant d'enregistrer la variable : « A = 2 A » parle de l'unité A.
+			const hiddenBefore = fn ? [] : unitsHiddenBy(normalize(parts[1].trim(), settings), scope);
 			const a = readAssignment(text, scope, settings);
 			if (a) scope.set(a[0], a[1]);
 			const def: BlockLine = {
@@ -81,6 +85,7 @@ export function runBlock(lines: string[], settings: CalcSettings, initial?: Scop
 			};
 			// Variable impossible à définir : la raison est gardée pour l'afficher sur
 			// sa ligne (sinon l'erreur n'apparaît que plus bas, « inconnu : R_1 »).
+			if (hiddenBefore.length) def.hidden = hiddenBefore;
 			if (!a && !fn) {
 				const r = evaluateExpr(normalize(def.expr ?? "", settings), scope);
 				def.error = "error" in r ? r.error : "";
@@ -106,6 +111,8 @@ export function runBlock(lines: string[], settings: CalcSettings, initial?: Scop
 		// Comme en texte normal : un mot inconnu en tête n'est pas lu comme une unité
 		// (« b * 2 » ne donne pas « 2 b », le barn).
 		const word = /^[A-Za-z_]\w*/.exec(line.expr)?.[0];
+		const hidden = unitsHiddenBy(line.expr, scope);
+		if (hidden.length) line.hidden = hidden;
 		const r = word && !plausibleStart(line.expr, scope)
 			? { error: `Undefined symbol ${word}` }
 			: evaluateExpr(line.expr, scope);

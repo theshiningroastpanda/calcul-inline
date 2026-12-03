@@ -4,6 +4,8 @@
 
 - Calculation blocks use the variables defined above them in the note, and the text below a block can use the variables defined in the block. Changing a variable above a block updates its results, in the note and in the rendered block.
 - A variable redefined in a block takes its new value from that line on, without changing the line above.
+- A line with a formula and a result, such as `U = R * I = 3.3 V` after pressing Tab, now defines `U` from the formula. Changing `R` updates everything that uses `U`; before, `U` stayed at the inserted `3.3 V`.
+- Warning when a variable hides a unit after a number: with `A = 3`, `2 A` is 6, not 2 amperes. The result shows "⚠ A: your variable, not the unit", in blocks and next to the grey result.
 
 ## 0.4.1
 

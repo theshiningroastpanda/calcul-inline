@@ -145,6 +145,27 @@ const open = async () => {
 	await p.close();
 }
 
+// --- Résultat inséré dans le texte, unité cachée par une variable ---------------
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("R = 330 ohm\nI = 15 mA\nU = R * I = 3.3 V\nU * 2 ="); });
+	check("texte : la variable suit la formule, pas le résultat inséré", await p.locator(".calcul-inline-ghost").allTextContents(), [" 9.9 V"]);
+	await p.close();
+}
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("A = 3\n2 A * 2 =\nB = 2\n2 * B ="); });
+	check("texte : avertissement à côté du résultat gris", await p.locator(".calcul-warning").allTextContents(), [" ⚠ A: your variable, not the unit"]);
+	await p.click(".cm-line >> nth=1");
+	await p.keyboard.press("End");
+	await p.keyboard.press("Tab");
+	check("texte : Tab n'insère pas l'avertissement", (await p.evaluate(() => ed.doc())).split("\n")[1], "2 A * 2 = 12");
+	const rows = await p.evaluate(() => api.block("A = 3\nI = 2 A\nI * 2 =\nC = 100 nF\n2 * C ="));
+	check("bloc : avertissement seulement sur « 2 A »", rows.map((r) => r.includes("⚠")), [false, true, false, false, false]);
+	check("bloc : texte de l'avertissement", rows[1].slice(rows[1].indexOf("⚠")), "⚠ A: your variable, not the unit");
+	await p.close();
+}
+
 // --- Bloc ```calcul : effacer un résultat ---------------------------------------
 {
 	const p = await open();

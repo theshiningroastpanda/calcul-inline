@@ -16,7 +16,8 @@ The interface is in English, and in French when Obsidian is set to French.
 - **Arithmetic**: `+ - * / ^ !`, parentheses, `mod`, and symbols such as `× ÷ · − ² ³ √ π`.
 - **Functions**: `sqrt`, `ln`, `log10`, `sin`/`cos`/`tan`…, `round`, `min`/`max`, `mean`, `combinations`, `gcd`… and the constants `pi`, `e`, `i`.
 - **Units** (powered by [mathjs](https://mathjs.org)) with prefixes and `to` conversion: `1/(2*pi*1 kohm*100 nF) =` → `1.591549431 kHz`.
-- **Variables**: a line `R = 1 kohm` defines `R` for the lines below it.
+- **Variables**: a line `R = 1 kohm` defines `R` for the lines below it. On a line such as `U = R * I = 3.3 V`, `U` follows the formula, not the written result.
+- **Variables named like a unit** (`A`, `V`, `m`, `s`, `C`…) replace that unit below them: with `A = 3`, `2 A` is 6. The result then shows a ⚠ warning.
 - **Ohms**: `ohm`, `Ohm`, `kOhm` and `Ω` all work.
 - **Custom functions**: `P(U, R) = U^2 / R`, then `P(5 V, 1 kohm) =` → `25 mW`.
 - **LaTeX**: `$…=$` with `\frac`, `\sqrt`, `\cdot`, `\times`, `\pi`, `\sin`…

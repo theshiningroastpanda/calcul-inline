@@ -3,6 +3,7 @@ import { MarkdownPostProcessorContext } from "obsidian";
 import { CalcSettings, Scope, findCalc } from "./core";
 import { walkDocument } from "./document";
 import { parseGraphBlock, renderGraph, specForDefinition } from "./graph";
+import { t as tr } from "./i18n";
 
 // Cache : scope disponible à chaque ligne du dernier document vu.
 let cache: { key: string; scopes: Scope[] } | null = null;
@@ -66,7 +67,9 @@ export function makePostProcessor(getSettings: () => CalcSettings) {
 			}
 			const m = findCalc(line, scope, settings);
 			if (!m) continue;
-			t.after(createSpan({ cls: "calcul-inline-result", text: (/\s$/.test(t.data) ? "" : " ") + m.result }));
+			const res = createSpan({ cls: "calcul-inline-result", text: (/\s$/.test(t.data) ? "" : " ") + m.result });
+			if (m.hidden?.length) res.createSpan({ cls: "calcul-warning", text: ` ⚠ ${tr("warn.hidden", m.hidden.join(", "))}` });
+			t.after(res);
 		}
 
 		// Graphes sous les définitions de fonctions

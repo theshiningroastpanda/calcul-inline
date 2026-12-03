@@ -53,14 +53,22 @@ export function insertCalc(view: EditorView, m: Located): void {
 
 class GhostWidget extends WidgetType {
 	constructor(readonly text: string, readonly m: Located) { super(); }
-	eq(other: GhostWidget) { return other.text === this.text && other.m.lineFrom === this.m.lineFrom; }
+	eq(other: GhostWidget) {
+		return other.text === this.text && other.m.lineFrom === this.m.lineFrom && String(other.m.hidden) === String(this.m.hidden);
+	}
 	toDOM(view: EditorView): HTMLElement {
 		const span = createSpan({ cls: "calcul-inline-ghost", text: this.text, attr: { "aria-label": t("ghost.hint") } });
 		span.addEventListener("mousedown", (e) => {
 			e.preventDefault();
 			insertCalc(view, this.m);
 		});
-		return span;
+		if (!this.m.hidden?.length) return span;
+		// Avertissement à côté du résultat, jamais inséré dans la note.
+		const wrap = createSpan();
+		wrap.append(span, createSpan({
+			cls: "calcul-warning", text: ` ⚠ ${t("warn.hidden", this.m.hidden.join(", "))}`, attr: { "aria-label": t("warn.hidden.hint") },
+		}));
+		return wrap;
 	}
 	ignoreEvent() { return false; }
 }

@@ -25,6 +25,7 @@ export interface CalcMatch {
 	expr: string;       // expression évaluée (après conversion)
 	result: string;     // résultat formaté
 	value: unknown;     // valeur brute (pour l'affichage LaTeX)
+	hidden?: string[];  // variables qui cachent une unité (« 2 A » avec A défini)
 }
 
 export type Scope = Map<string, unknown>;
@@ -254,7 +255,11 @@ export function findCalc(line: string, scope: Scope, settings: CalcSettings): Ca
 		const v = tryEvaluate(expr, scope);
 		if (v === undefined) continue;
 		const spaces = m[1].length;
-		return { eq, start: start + p, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings), value: v };
+		const hidden = unitsHiddenBy(expr, scope);
+		return {
+			eq, start: start + p, from: eq + 1, to: eq + 1 + spaces, expr, result: formatValue(v, settings), value: v,
+			...(hidden.length ? { hidden } : {}),
+		};
 	}
 	return null;
 }
@@ -309,12 +314,30 @@ export function readAssignment(line: string, scope: Scope, settings: CalcSetting
 	if (!m) return null;
 	const name = m[1];
 	if (FUNCS.has(name) || CONSTS.has(name)) return null;
-	// « x = 5*2 = 10 » : on prend le dernier membre
+	// « U = R * I = 3.3 V » (résultat inséré) : U vaut la formule, pas le nombre
+	// écrit, qui ne suit plus R. Premier membre qui se calcule ; « x = prix * 2 = 10 »
+	// avec prix inconnu garde 10.
 	const parts = splitOnEquals(m[2]).map((p) => p.trim()).filter(Boolean);
-	const rhs = parts[parts.length - 1];
-	if (!rhs) return null;
-	const v = tryEvaluate(normalize(rhs, settings), scope);
-	return v === undefined ? null : [name, v];
+	for (const rhs of parts) {
+		const v = tryEvaluate(normalize(rhs, settings), scope);
+		if (v !== undefined) return [name, v];
+	}
+	return null;
+}
+
+/**
+ * Variables qui cachent une unité juste après un nombre : avec « A = 3 », « 2 A »
+ * vaut 6 et non 2 ampères. `expr` est déjà normalisée. Seul le cas nombre + nom
+ * est signalé : « C = 100 nF » puis « 2 * C » ne pose aucun problème.
+ */
+export function unitsHiddenBy(expr: string, scope: Scope): string[] {
+	const out: string[] = [];
+	const re = /(^|[^A-Za-z0-9_.])(\d+\.?\d*(?:e[+-]?\d+)?)\s*([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\s*\()/g;
+	for (let m = re.exec(expr); m; m = re.exec(expr)) {
+		const name = m[3];
+		if (scope.has(name) && isUnitName(name) && !out.includes(name)) out.push(name);
+	}
+	return out;
 }
 
 export { math, evaluate as rawEvaluate };

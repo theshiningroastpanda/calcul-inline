@@ -2,7 +2,7 @@
 import { DEFAULT_SETTINGS as S } from "../src/core";
 import { blockEdits, cursorColumn, evaluateBlock, findCalcBlocks } from "../src/block";
 import { exprToTex, valueToTex, varTex } from "../src/tex";
-import { findCalc, rawEvaluate } from "../src/core";
+import { findCalc, rawEvaluate, unitsHiddenBy } from "../src/core";
 import { walkDocument } from "../src/document";
 import { calcBlockScope } from "../src/reading";
 
@@ -161,6 +161,22 @@ export function runBlockTests(): number {
 	check("rendu : variables au-dessus d'un bloc", [aOf(1, "x = a"), aOf(5, "x = a"), aOf(8, "y = 3")], ["1", "2", "2"]);
 	check("rendu : ligne périmée → bloc retrouvé par son contenu, au plus près", [aOf(4, "x = a"), aOf(6, "x = a"), aOf(0, "y = 3"), aOf(null, "x = a")], ["2", "2", "2", "1"]);
 	check("rendu : bloc introuvable → aucune variable", calcBlockScope(note, 2, "z = 9", S).size, 0);
+	// --- Ligne « U = R * I = 3.3 V » (résultat inséré) : U suit la formule ----------
+	check("résultat inséré dans le texte : la variable suit la formule", docRun([
+		"R = 330 ohm", "I = 15 mA", "U = R * I = 3.3 V", "```calc", "U * 2 =", "```", "U =",
+	]), ["L5 9.9 V", "L7 4.95 V"]);
+	check("formule incalculable : le dernier membre est gardé", docRun(["x = prix * 2 = 10", "x + 1 ="]), ["L2 11"]);
+	check("plusieurs membres : le premier qui se calcule", docRun(["y = 2 * 3 = 6 = 6", "y ="]), ["L2 6"]);
+
+	// --- Variable qui cache une unité après un nombre --------------------------------
+	const hid = (expr: string, names: string[]) => unitsHiddenBy(expr, new Map(names.map((n) => [n, 1])));
+	check("unité cachée : détection", [
+		hid("2 A", ["A"]), hid("2A * 3", ["A"]), hid("2 A", []), hid("A * 2", ["A"]), hid("3 m + 2 s", ["m", "s"]),
+		hid("2 kohm", ["k"]), hid("1e3 V", ["V"]), hid("2 m(3)", ["m"]), hid("x2 m", ["m"]), hid("2 R", ["R"]), hid("2 A + 3 A", ["A"]),
+	], [["A"], ["A"], [], [], ["m", "s"], [], ["V"], [], [], [], ["A"]]);
+	check("unité cachée : sur la ligne du bloc", evaluateBlock(["B = 2 A", "A = 3", "I = 2 A", "I * 2 =", "x = 4 A ="], S).map((l) => l.hidden ?? []),
+		[[], [], ["A"], [], ["A"]]);
+	check("unité cachée : calcul en texte", findCalc("2 A * 2 =", new Map([["A", 3]]), S)?.hidden, ["A"]);
 	check("blockEdits avec les variables de la note", blockEdits(["U = R * 2 ="], S, new Map([["R", rawEvaluate("3 V")]])),
 		[{ line: 0, from: 11, to: 11, insert: " 6 V" }]);
 
