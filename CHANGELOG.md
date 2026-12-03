@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- In a calculation block, Backspace and Delete now work inside a result: a result you erase is no longer written back straight away. It comes back at your next edit in the block if the line still ends with `=`.
+- `Ohm`, `kOhm`, `MOhm` and `Ohms` are accepted as well as `ohm` and `Ω`, in blocks and in normal text.
+- In a calculation block, a variable that can't be defined (`R = 15 Ohmz`) shows `?` with the reason on its own line, instead of only an "unknown" error further down.
+- Variable names with a word after `_` are shown with a subscript: `U_max` is displayed as U with "max" below.
+
 ## 0.4.0
 
 - New `calcul` code block (alias `calc`): end a line with `=` and the result is written after it, then kept up to date when you change a variable in the block. Ctrl+Z undoes an edit and its results together.

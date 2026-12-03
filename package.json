@@ -1,6 +1,6 @@
 {
   "name": "calcul-inline",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Obsidian plugin: inline calculations, units, functions and graphs",
   "main": "main.js",
   "scripts": {

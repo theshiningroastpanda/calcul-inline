@@ -154,6 +154,13 @@ export function blockResultsFilter(getSettings: () => CalcSettings): Extension {
 			touched.push([doc.lineAt(fromB).number - 1, doc.lineAt(toB).number - 1]);
 		});
 
+		// Positions (dans le nouveau document) effacées par l'utilisateur. Un résultat
+		// qu'il vient d'effacer, même en partie, n'est pas récrit tout de suite : sinon
+		// Retour arrière ou Suppr dans un résultat ne ferait rien. Il revient à la
+		// prochaine modification du bloc si la ligne finit encore par « = ».
+		const erased: number[] = [];
+		if (tr.isUserEvent("delete")) tr.changes.iterChangedRanges((_fa, _ta, fromB) => { erased.push(fromB); });
+
 		const changes: { from: number; to: number; insert: string }[] = [];
 		for (const b of findCalcBlocks(doc.iterLines())) {
 			if (!touched.some(([a, z]) => z >= b.start && a <= b.end)) continue;
@@ -164,7 +171,10 @@ export function blockResultsFilter(getSettings: () => CalcSettings): Extension {
 			for (let i = first; i <= last; i++) lines.push(doc.line(i + 1).text);
 			for (const e of blockEdits(lines, settings)) {
 				const line = doc.line(first + e.line + 1);
-				changes.push({ from: line.from + e.from, to: line.from + e.to, insert: e.insert });
+				const from = line.from + e.from;
+				const to = line.from + e.to;
+				if (erased.some((pos) => pos >= from && pos <= to)) continue;
+				changes.push({ from, to, insert: e.insert });
 			}
 		}
 		if (!changes.length) return tr;

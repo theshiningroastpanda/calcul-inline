@@ -1,7 +1,7 @@
 // Bloc ```calcul : analyse, résultats écrits dans la note, rendu LaTeX.
 import { DEFAULT_SETTINGS as S } from "../src/core";
 import { blockEdits, cursorColumn, evaluateBlock, findCalcBlocks } from "../src/block";
-import { exprToTex, valueToTex } from "../src/tex";
+import { exprToTex, valueToTex, varTex } from "../src/tex";
 import { rawEvaluate } from "../src/core";
 
 export function runBlockTests(): number {
@@ -111,5 +111,20 @@ export function runBlockTests(): number {
 		"\\frac{\\mathit{Vcc}}{2}",
 	]);
 	check("tex : expression illisible", exprToTex("2 +* 3", vars, S), null);
+	check("tex : indices", ["R_1", "R1", "f0", "U_max", "V_cc", "Vcc", "x", "a_b_c", "U_max2"].map(varTex),
+		["R_{1}", "R_{1}", "f_{0}", "U_{\\mathrm{max}}", "V_{\\mathrm{cc}}", "\\mathit{Vcc}", "x", "a_{\\mathrm{b\\_c}}", "U_{\\mathrm{max2}}"]);
+	check("tex : indice dans une expression", exprToTex("U_max / R_1", new Set(["U_max", "R_1"]), S), "\\frac{U_{\\mathrm{max}}}{R_{1}}");
+
+	// --- Ohm écrit avec une majuscule ou en symbole ---------------------------------
+	check("Ohm, kOhm, Ω", results([
+		"R_1 = 15 Ohm", "R_2 = 20 Ohm", "R = R_1 + R_2 =",
+		"x = 1 kOhm", "x =", "y = 2 Ω", "y =", "z = 3 Ohms", "z =", "15Ohm + 1 MOhm =",
+	]), ["assign", "assign", "35 ohm", "assign", "1 kohm", "assign", "2 ohm", "assign", "3 ohm", "1.000015 Mohm"]);
+	check("tex : Ohm affiché Ω", exprToTex("15 Ohm", new Set(), S), "15~\\Omega");
+	check("une variable qui contient Ohm n'est pas touchée", results(["Ohm_total = 2", "Ohm_total * 3 ="]), ["assign", "6"]);
+
+	// --- Définition impossible : l'erreur est sur sa ligne ---------------------------
+	check("définition en erreur", evaluateBlock(["a = 15 Ohmz", "b = 1 V + 1 mA", "c = 2", "f(x) = x + 1"], S)
+		.map((l) => l.error?.slice(0, 22)), ["Undefined symbol Ohmz", "Units do not match", undefined, undefined]);
 	return fail;
 }

@@ -140,6 +140,9 @@ export function normalize(raw: string, settings: CalcSettings): string {
 		.replace(/√\s*([0-9.]+)/g, "sqrt($1)")
 		.replace(/µ|μ/g, "u")
 		.replace(/Ω/g, "ohm")
+		// mathjs ne connaît que « ohm » : « Ohm », « kOhm », « Ohms » aussi acceptés.
+		// Pas après une lettre ni « _ » (sans lookbehind : iOS < 16.4).
+		.replace(/(^|[^A-Za-z_])([kMGmu]?)Ohms?(?![A-Za-z0-9_])/g, "$1$2ohm")
 		.replace(/{/g, "(").replace(/}/g, ")");
 	if (settings.decimalComma) s = s.replace(/(\d),(\d)/g, "$1.$2");
 	return s.trim();

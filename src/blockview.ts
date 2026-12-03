@@ -23,9 +23,15 @@ function addMath(parent: HTMLElement, tex: string, renderTex: TexRenderer): void
 
 function renderDefinition(row: HTMLElement, l: BlockLine, settings: CalcSettings, renderTex: TexRenderer): void {
 	const rhs = exprToTex(l.expr ?? "", lineVars(l), settings);
-	if (rhs === null || !l.name) { row.setText(l.text); return; }
-	const lhs = l.params ? `${varTex(l.name)}\\left(${l.params.map(varTex).join(",")}\\right)` : varTex(l.name);
-	addMath(row, `${lhs} = ${rhs}`, renderTex);
+	if (rhs === null || !l.name) row.setText(l.text);
+	else {
+		const lhs = l.params ? `${varTex(l.name)}\\left(${l.params.map(varTex).join(",")}\\right)` : varTex(l.name);
+		addMath(row, `${lhs} = ${rhs}`, renderTex);
+	}
+	if (l.error !== undefined) {
+		row.appendText(" ");
+		renderError(row, l.error);
+	}
 }
 
 /** Raison lisible d'un échec, à partir du message de mathjs. */
@@ -36,6 +42,13 @@ function errorReason(message: string | undefined): string {
 	if (u) return t("block.err.undefined", u[1]);
 	if (/Unexpected|Parenthesis|Value expected|end of expression/i.test(m)) return t("block.err.syntax");
 	return "";
+}
+
+/** « ? » rouge suivi de la raison de l'échec, quand elle est connue. */
+function renderError(row: HTMLElement, message: string | undefined): void {
+	const reason = errorReason(message);
+	row.createSpan({ cls: "calcul-block-error", text: "?", attr: { "aria-label": reason || t("block.error") } });
+	if (reason) row.createSpan({ cls: "calcul-block-reason", text: ` (${reason})` });
 }
 
 function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, renderTex: TexRenderer): void {
@@ -55,9 +68,7 @@ function renderCalc(row: HTMLElement, l: BlockLine, settings: CalcSettings, rend
 		// Ancien résultat gardé dans la note : affiché barré, il n'est plus valable.
 		const kept = keptText(l);
 		if (kept) row.createSpan({ cls: "calcul-block-stale", text: `${kept} ` });
-		const reason = errorReason(l.error);
-		row.createSpan({ cls: "calcul-block-error", text: "?", attr: { "aria-label": reason || t("block.error") } });
-		if (reason) row.createSpan({ cls: "calcul-block-reason", text: ` (${reason})` });
+		renderError(row, l.error);
 		return;
 	}
 	const res = row.createSpan({ cls: "calcul-block-result" });

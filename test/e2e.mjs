@@ -115,6 +115,40 @@ const open = async () => {
 	await p.close();
 }
 
+// --- Bloc ```calcul : effacer un résultat ---------------------------------------
+{
+	const p = await open();
+	await p.evaluate(() => { window.ed = api.editor("```calc\nR_1 = 15 ohm\nR_2 = 20 ohm\nR = R_1 + R_2 = 35 ohm\n```"); });
+	const line = async (n) => (await p.evaluate(() => ed.doc())).split("\n")[n];
+	await p.click(".cm-line >> nth=3");
+	await p.keyboard.press("End");
+	await p.keyboard.press("Backspace");
+	check("bloc : Retour arrière dans un résultat", await line(3), "R = R_1 + R_2 = 35 oh");
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Backspace");
+	check("bloc : résultat effacé entièrement", await line(3), "R = R_1 + R_2 =");
+	// Modifier une autre ligne du bloc récrit le résultat
+	await p.click(".cm-line >> nth=1");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+	await p.keyboard.press("Backspace");
+	await p.keyboard.type("6");
+	check("bloc : résultat récrit après une autre modification", [await line(1), await line(3)], ["R_1 = 16 ohm", "R = R_1 + R_2 = 36 ohm"]);
+	// Sélection du résultat puis Suppr
+	await p.click(".cm-line >> nth=3");
+	await p.keyboard.press("End");
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Shift+ArrowLeft");
+	await p.keyboard.press("Delete");
+	check("bloc : résultat sélectionné puis supprimé", (await line(3)).trimEnd(), "R = R_1 + R_2 =");
+	await p.keyboard.press("Control+z");
+	check("bloc : Ctrl+Z rend le résultat", await line(3), "R = R_1 + R_2 = 36 ohm");
+	// Effacer dans l'expression récrit toujours le résultat
+	await p.keyboard.press("End");
+	for (let i = 0; i < 9; i++) await p.keyboard.press("ArrowLeft"); // juste après « R_2 »
+	for (let i = 0; i < 6; i++) await p.keyboard.press("Backspace"); // efface « + R_2 » et un espace
+	check("bloc : effacer dans l'expression met le résultat à jour", await line(3), "R = R_1 = 16 ohm");
+	await p.close();
+}
+
 // --- Bloc ```calcul : rendu --------------------------------------------------
 {
 	const p = await open();
@@ -133,6 +167,14 @@ const open = async () => {
 		"[{x}^{2}\\cdot3~ x+ z =] ? (incompatible units)",
 		"[{x}^{2}\\cdot3~ x+ z =] 46 mA ? (incompatible units)",
 		"Note : prix = cher",
+	]);
+	check("bloc : Ohm, indices et définition en erreur", await p.evaluate(() => api.block("U_max = 5 V\nR_1 = 15 Ohm\nR_2 = 20 kOhm\nR = R_1 + R_2 =\nI = U_max / R =\nx = 15 Ohmz")), [
+		"[U_{\\mathrm{max}} = 5~\\mathrm{V}]",
+		"[R_{1} = 15~\\Omega]",
+		"[R_{2} = 20~\\mathrm{k}\\Omega]",
+		"[R = R_{1}+ R_{2} =] [20.015\\,\\mathrm{k}\\Omega]",
+		"[I = \\frac{U_{\\mathrm{max}}}{R} =] [0.2498126405\\,\\mathrm{mA}]",
+		"[x = 15~\\mathit{Ohmz}] ? (unknown: Ohmz)",
 	]);
 	check("bloc : chaque ligne rendue connaît sa ligne source", await p.evaluate(() =>
 		[...document.querySelectorAll(".calcul-block")].pop().querySelectorAll(":scope > div")[3].getAttribute("data-line")), "3");

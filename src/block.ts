@@ -67,12 +67,19 @@ export function evaluateBlock(lines: string[], settings: CalcSettings): BlockLin
 			const fn = FN_HEAD.exec(parts[0]);
 			const a = readAssignment(text, scope, settings);
 			if (a) scope.set(a[0], a[1]);
-			out.push({
+			const def: BlockLine = {
 				kind: fn ? "function" : "assign", text, names,
 				name: fn ? fn[1] : IDENT.exec(parts[0])?.[1],
 				params: fn ? fn[2].split(",").map((p) => p.trim()) : undefined,
 				expr: parts[1].trim(),
-			});
+			};
+			// Variable impossible à définir : la raison est gardée pour l'afficher sur
+			// sa ligne (sinon l'erreur n'apparaît que plus bas, « inconnu : R_1 »).
+			if (!a && !fn) {
+				const r = evaluateExpr(normalize(def.expr ?? "", settings), scope);
+				def.error = "error" in r ? r.error : "";
+			}
+			out.push(def);
 			continue;
 		}
 
